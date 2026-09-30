@@ -472,6 +472,16 @@ class BaseStep(BaseModel):
         """Columns this step deletes."""
         return set()
 
+    def is_stateful(self) -> bool:
+        """Whether this *instance* needs a fit pass.
+
+        Defaults to the class-level :attr:`stateful`. A few ops are stateful
+        only under certain configurations (auto-detection modes, data-dependent
+        expressions) and override this. The compiler calls this, never the
+        ClassVar directly.
+        """
+        return self.stateful
+
 
 # ───────────────────────────────────────────────────────────────────────────────
 # RESHAPE ops — row-level, train-time only
@@ -593,10 +603,17 @@ class CoerceNumericStep(BaseStep):
 
     Handles the real-world cases the legacy heuristic was built for:
     ``"$1,200"``, ``"16GB"``, ``"45%"``, ``"1.2M"``.
+
+    Stateful when ``strip_pattern`` is AUTO. The winning pattern is resolved
+    once at fit time against the full training column and then **pinned**.
+    Re-detecting at inference would be a correctness bug: a single-row
+    prediction request carries nowhere near enough evidence to pick a pattern,
+    so AUTO could resolve differently at serve time than it did at train time
+    and silently feed the model values on a different scale.
     """
 
     stage: ClassVar[Stage] = Stage.TRANSFORM
-    stateful: ClassVar[bool] = False
+    stateful: ClassVar[bool] = True
 
     op: Literal["coerce_numeric"] = "coerce_numeric"
     columns: list[ColumnName] = Field(min_length=1)
@@ -614,13 +631,24 @@ class CoerceNumericStep(BaseStep):
     )
     errors: Literal["coerce", "raise"] = "coerce"
 
+    def is_stateful(self) -> bool:
+        return self.strip_pattern == StripPattern.AUTO
+
     def input_columns(self) -> set[str]:
         return set(self.columns)
 
 
 class CoerceDatetimeStep(BaseStep):
+    """Parse strings into datetimes.
+
+    Stateful when ``format`` is None: the inferred format is pinned at fit time
+    for the same reason :class:`CoerceNumericStep` pins its strip pattern.
+    Pandas infers per-call, so an ambiguous value like ``"03/04/2024"`` could
+    be read as March 4th during training and April 3rd at inference.
+    """
+
     stage: ClassVar[Stage] = Stage.TRANSFORM
-    stateful: ClassVar[bool] = False
+    stateful: ClassVar[bool] = True
 
     op: Literal["coerce_datetime"] = "coerce_datetime"
     columns: list[ColumnName] = Field(min_length=1)
@@ -628,6 +656,9 @@ class CoerceDatetimeStep(BaseStep):
         default=None, max_length=64, description="strptime format. None infers."
     )
     dayfirst: bool = False
+
+    def is_stateful(self) -> bool:
+        return self.format is None
 
     def input_columns(self) -> set[str]:
         return set(self.columns)
