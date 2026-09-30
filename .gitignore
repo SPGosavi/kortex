@@ -1,3 +1,10 @@
+# ─── Private working files ────────────────────────────────────────────────────
+# Anything in private/ stays local: strategy docs, scratch notes, credentials,
+# client data. The folder itself is tracked (via .gitkeep) so the structure is
+# obvious on a fresh clone; its contents never are.
+private/*
+!private/.gitkeep
+
 # ─── Secrets ──────────────────────────────────────────────────────────────────
 .env
 .env.*
