@@ -1,0 +1,159 @@
+{% extends "index.html" %}
+
+{% block body %}
+<section class="contact_section layout_padding-bottom mt-5">
+    <div class="container">
+        <div class="heading_container heading_center">
+            <h2>Processed CSV Results</h2>
+        </div>
+        <div class="row">
+            <!-- Processed Data Table -->
+            <div class="col-md-6 col-lg-6 mx-auto">
+                <h3>Processed Data Preview:</h3>
+                <div class="table-container">
+                    {% if processed_data %}
+                    <div class="table-responsive">
+                        <table class="table table-striped table-bordered">
+                            <thead>
+                                <tr>
+                                    {% for header in processed_data.0.keys %}
+                                    <th>{{ header }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in processed_data %}
+                                <tr>
+                                    {% for value in row.values %}
+                                    <td>{{ value }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p>No processed data available.</p>
+                    {% endif %}
+                </div>
+                <a class="btn btn-outline-success mt-3" href="{{ file.processed_file.url }}" download>
+                    Download Processed CSV
+                </a>
+                <div class="row mt-4 justify-content-center">
+                    <div class="col-auto px-2">
+                        <a href="{% url 'train_model' file.id %}" class="btn btn-outline-success">Train Model</a>
+                    </div>
+                    <div class="col-auto px-2">
+                        <a href="{% url 'visualize_data_id' file.id %}" class="btn btn-outline-info">Visualize Data</a>
+                    </div>
+                    <div class="col-auto px-2">
+                        <a href="{% url 'test_model' %}" class="btn btn-outline-info">Test Model</a>
+                    </div>
+                    <div class="col-auto px-2">
+                        <a href="{% url 'download_model' file.id %}" class="btn btn-outline-secondary">Download Trained
+                            Model</a>
+                    </div>
+                    <div class="col-auto px-2">
+                        <a href="{% url 'download_model_package' file.id %}" class="btn btn-outline-dark">Download
+                            Code</a>
+                    </div>
+                </div>
+
+
+            </div>
+
+            <!-- Preprocessing Report Table -->
+            <!-- Preprocessing Report Text Block -->
+            <div class="col-md-6 col-lg-6 mx-auto">
+                <h3>Preprocessing Report:</h3>
+                <div class="report-text-container mt-0">
+                    {% if report_text %}
+                    <pre class="formatted-report">{{ report_text }}</pre>
+                    {% else %}
+                    <p>No report data available.</p>
+                    {% endif %}
+                </div>
+                <a class="btn btn-outline-primary mt-3" href="{{ file.report_file.url }}" download>
+                    Download Report TXT
+                </a>
+            </div>
+
+        </div>
+
+        <div class="row mt-4 justify-content-center">
+            <a class="btn btn-dark" href="{% url 'upload_csv' %}">Go to Dashboard</a>
+        </div>
+    </div>
+</section>
+
+<style>
+    .table-container {
+        width: 100%;
+        /* or set a fixed width if necessary */
+        height: 400px;
+        /* Fixed height for the scrollable area */
+        overflow-y: auto;
+        /* Enable vertical scrolling */
+        overflow-x: auto;
+        /* Enable horizontal scrolling */
+        border: 1px solid #ccc;
+        padding: 10px;
+        background-color: #f8f9fa;
+        border-radius: 5px;
+        display: block;
+        /* Ensures block-level behavior */
+        margin-bottom: 10px;
+        /* Bottom margin for spacing */
+    }
+
+    /* To show horizontal scrolling only for the table */
+    .table-responsive {
+        width: 100%;
+        overflow-x: auto;
+        /* Horizontal scrolling */
+        overflow-y: hidden;
+        /* No vertical scrolling */
+        -webkit-overflow-scrolling: touch;
+    }
+
+
+    /* Table specific styling */
+    .table th,
+    .table td {
+        white-space: nowrap;
+        /* Prevent column wrapping */
+        text-align: center;
+        padding: 8px;
+    }
+
+    .table thead {
+        position: sticky;
+        top: 0;
+        background: white;
+        z-index: 10;
+    }
+
+    .report-text-container {
+        width: 100%;
+        height: 400px;
+        overflow-y: auto;
+        border: 1px solid #ccc;
+        padding: 10px;
+        background-color: #fefefe;
+        border-radius: 5px;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        margin-top: 0;
+        /* Remove top spacing */
+    }
+
+    .formatted-report {
+        font-family: monospace;
+        font-size: 14px;
+        color: #212529;
+        margin-top: 0;
+        /* Ensure no top margin */
+        margin-bottom: 0;
+    }
+</style>
+{% endblock body %}

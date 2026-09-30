@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block body %}
+
+
+
+<!-- end header section -->
+<!-- slider section -->
+<section class="slider_section  ">
+    <div id="customCarousel1" class="carousel slide" data-ride="carousel">
+        <div class="carousel-inner">
+            <div class="carousel-item active">
+                <div class="container ">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="detail-box">
+                                <h1>
+                                    Dynamic Model Training <br>
+
+                                </h1>
+                                <p>
+                                    Effortlessly upload your CSV file—our system automatically trains your dataset for
+                                    powerful machine learning insights!
+                                </p>
+                                <div class="btn-box">
+                                    <a href="{% url 'log_in' %}" class="btn-1">
+                                        Get Started
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="row">
+                                <div class=" col-lg-10 mx-auto">
+                                    <div class="img-box">
+                                        <img src="static/images/slider-img.png" alt="">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- end slider section -->
+
+
+{% endblock body %}

@@ -1,0 +1,29 @@
+# Normalize line endings so diffs stay clean across Windows/macOS/Linux.
+* text=auto eol=lf
+
+# Windows-only scripts must keep CRLF
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# Binary — never diff or normalize
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.eot   binary
+*.pkl   binary
+*.joblib binary
+*.h5    binary
+*.db    binary
+*.sqlite3 binary
+
+# Collapse noisy generated files in PR diffs
+*.min.js      linguist-vendored
+*.min.css     linguist-vendored
+static/**     linguist-vendored
+*.ipynb       linguist-documentation

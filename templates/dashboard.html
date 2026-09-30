@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block body %}
+<!-- service section -->
+
+<section class="service_section layout_padding">
+    <div class="container">
+        <div class="heading_container heading_center">
+            <h2>
+                Train Your Dynamic Model
+            </h2>
+        </div>
+    </div>
+    <div class="container ">
+        <div class="row">
+            <div class="col-md-6 col-lg-4">
+                <div class="box ">
+                    <div class="img-box">
+                        <i class="fa fa-table" aria-hidden="true" style="font-size:36px;color: white;"></i>
+                    </div>
+                    <div class="detail-box">
+                        <h4>
+                            Dataset Cleaning and Preprocessing
+                        </h4>
+                        <p>
+                            Upload your raw data to clean missing values, remove duplicates, and prepare it for
+                            training.
+                        </p>
+                        <a href="{% url 'csv_train' %}">
+                            Preprocess Data
+                            <i class="fa fa-long-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="box ">
+                    <div class="img-box">
+                        <i class="fa fa-bar-chart" aria-hidden="true" style="font-size:36px;color: white;"></i>
+                    </div>
+                    <div class="detail-box">
+                        <h4>
+                            Dataset Visualization
+                        </h4>
+                        <p>
+                            Generate interactive heatmaps, distribution plots, and categorical insights from your data.
+                        </p>
+                        <a href="{% url 'csv_train' %}">
+                            Visualize Data
+                            <i class="fa fa-long-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- end service section -->
+{% endblock body %}

@@ -1,0 +1,67 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>Select Best Model</title>
+  <link rel="stylesheet" type="text/css" href="{% static 'css/bootstrap.css' %}" />
+  <link href="{% static 'css/font-awesome.min.css' %}" rel="stylesheet" />
+  <link href="{% static 'css/style.css' %}" rel="stylesheet" />
+  <link href="{% static 'css/responsive.css' %}" rel="stylesheet" />
+</head>
+<body class="sub_page">
+  <div class="hero_area">
+    <header class="header_section">
+        <div class="container-fluid">
+           <nav class="navbar navbar-expand-lg custom_nav-container">
+              <a class="navbar-brand" href="{% url 'index' %}">
+              <span>DynamicML</span>
+              </a>
+           </nav>
+        </div>
+     </header>
+  </div>
+
+  <section class="layout_padding">
+    <div class="container">
+      <div class="heading_container">
+        <h2>Select Model for {{ file_obj.original_file.name }}</h2>
+        <p>The AutoML Engine has trained multiple models. Choose the one you want to use.</p>
+      </div>
+
+      <div class="table-responsive mt-4">
+        <table class="table table-bordered table-striped">
+            <thead class="thead-dark">
+                <tr>
+                    <th>Model Name</th>
+                    <th>Score (Accuracy/R2)</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for model in models_metadata %}
+                <tr>
+                    <td>{{ model.name }}</td>
+                    <td>{{ model.score|floatformat:4 }}</td>
+                    <td>
+                        <form action="{% url 'confirm_model' file_id=file_obj.id %}" method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="model_name" value="{{ model.name }}">
+                            <button type="submit" class="btn btn-primary btn-sm">Select & Proceed</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+      </div>
+
+    </div>
+  </section>
+
+  <script src="{% static 'js/jquery-3.4.1.min.js' %}"></script>
+  <script src="{% static 'js/bootstrap.js' %}"></script>
+</body>
+</html>

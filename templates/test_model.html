@@ -1,0 +1,96 @@
+{% extends "index.html" %}
+
+{% block body %}
+<section class="contact_section layout_padding-bottom mt-5">
+  <div class="container">
+    <div class="heading_container heading_center">
+      <h2>🔍 Test the Trained Model</h2>
+    </div>
+
+    <div class="row justify-content-center">
+      <div class="col-md-10 col-lg-8">
+        <div class="card shadow-lg rounded-4 p-4">
+          <form method="POST" class="px-2">
+            {% csrf_token %}
+            <div class="row">
+              {% for feature in feature_names %}
+              <div class="col-lg-6 col-md-6 col-sm-12 mb-4">
+                <label for="{{ feature }}" class="form-label fw-semibold">{{ feature }}</label>
+                <input 
+                  type="text" 
+                  name="{{ feature }}" 
+                  id="{{ feature }}" 
+                  class="form-control border-secondary-subtle shadow-sm" 
+                  placeholder="Enter {{ feature }}" 
+                  required
+                >
+              </div>
+              {% endfor %}
+            </div>
+
+            <div class="d-flex justify-content-between mt-4">
+              <a href="{% url 'view_result' file_id=file_id %}" class="btn btn-outline-secondary px-4">← Go to Result</a>
+              <button type="submit" class="btn btn-success px-4">Predict</button>
+            </div>
+          </form>
+
+          {% if result %}
+          <div class="alert alert-success mt-4 shadow-sm rounded">
+            <h5 class="mb-2">✅ Prediction Successful!</h5>
+            <p class="mb-0"><strong>Predicted Result:</strong> {{ result }}</p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(to right, #e0eafc, #cfdef3);
+  margin: 0;
+}
+
+.card {
+  background-color: #ffffff;
+  border-radius: 16px;
+  border: none;
+}
+
+.form-label {
+  font-size: 15px;
+  color: #333;
+}
+
+.form-control {
+  border-radius: 8px;
+  transition: box-shadow 0.3s ease-in-out;
+}
+
+.form-control:focus {
+  box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+}
+
+.btn {
+  border-radius: 8px;
+}
+
+.alert-success {
+  font-size: 16px;
+  background-color: #d4edda;
+  border-left: 6px solid #28a745;
+}
+
+@media (max-width: 768px) {
+  .form-label {
+    font-size: 14px;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+}
+</style>
+{% endblock body %}

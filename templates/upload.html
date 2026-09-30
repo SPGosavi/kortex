@@ -1,0 +1,39 @@
+{% extends "index.html" %}
+
+{% block body %}
+
+<!-- contact section -->
+<section class="contact_section layout_padding-bottom mt-5">
+    <div class="container">
+        <div class="heading_container heading_center">
+            <h2>
+                Clean & Preprocess your CSV File
+            </h2>
+        </div>
+        <div class="row">
+            <div class="col-md-6 col-lg-6 mx-auto">
+                <div class="form_container">
+                    <form action="" method="POST" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <div>
+                            <label>Upload CSV File</label>
+                            <input type="file" placeholder="Upload CSV File" name="csv_file" id="csv_file"
+                                accept=".csv" required />
+                        </div>
+                        <div class="btn_box mt-3">
+                            <button type="submit" class="mx-2" name="upload">
+                                Upload and Process
+                            </button>
+                            <button type="button" class="mx-2" style="background-color: rgb(54, 54, 54);">
+                                <a href="projects" style="color: white;">Go to Dashboard</a>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<!-- end contact section -->
+
+{% endblock body %}

@@ -1,0 +1,160 @@
+# ─── Secrets ──────────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+service-account*.json
+
+# ─── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib60/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+.python-version
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# ─── Django (legacy app, being retired) ───────────────────────────────────────
+*.log
+db.sqlite3
+db.sqlite3-journal
+/media/
+/staticfiles/
+local_settings.py
+
+# ─── ML artifacts ─────────────────────────────────────────────────────────────
+# Models/encoders are build outputs. They belong in object storage (S3/R2),
+# never in git. A 2.5 GB pickle is how this repo got to 2.9 GB.
+*.pkl
+*.joblib
+*.h5
+*.hdf5
+*.onnx
+*.pt
+*.pth
+*.pb
+*.tflite
+*.safetensors
+/models/
+**/temp_models/
+**/artifacts/
+mlruns/
+
+# ─── Large data ───────────────────────────────────────────────────────────────
+# Small sample/fixture CSVs are whitelisted below — everything else stays out.
+*.csv
+*.parquet
+*.feather
+*.arrow
+*.xlsx
+*.xls
+*.db
+*.duckdb
+!dataset/Iris.csv
+!dataset/dummy_test.csv
+!**/tests/fixtures/*.csv
+!**/test/fixtures/*.csv
+
+# ─── Media ────────────────────────────────────────────────────────────────────
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# ─── Notebooks ────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ─── Node / TypeScript ────────────────────────────────────────────────────────
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/releases
+!.yarn/plugins
+!.yarn/versions
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# Build output
+.next/
+out/
+.turbo/
+.swc/
+*.tsbuildinfo
+.eslintcache
+
+# ─── Next.js / Vercel ─────────────────────────────────────────────────────────
+.vercel/
+
+# ─── Prisma ───────────────────────────────────────────────────────────────────
+prisma/*.db
+prisma/*.db-journal
+
+# ─── Testing ──────────────────────────────────────────────────────────────────
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.playwright/
+
+# ─── Infra / local dev volumes ────────────────────────────────────────────────
+.docker-data/
+minio-data/
+pgdata/
+redis-data/
+
+# ─── Editors & OS ─────────────────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ─── Agent / scratch ──────────────────────────────────────────────────────────
+.antigravitycli/
+.opencode/
+scratch/
+tmp/

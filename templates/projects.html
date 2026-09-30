@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block body %}
+
+<div class="container mt-5">
+  <h1>New Projects</h1>
+  <br>
+  <div class="row">
+    <div class="col-lg-4">
+      <div id="cardContainer">
+        <!-- Initial card template -->
+        <div class="card mb-3 shadow-lg p-3 mb-5 bg-body rounded">
+          <div class="card-header">
+
+            <img style="height: 150px;" src="static/images/imageprocessing.jpg" class="card-img-top" alt="...">
+          </div>
+          <div class="card-body">
+            <h5 class="card-title">Dataset Cleaning and Preprocessing</h5>
+            <p class="card-text">Clean your CSV Format Dataset from files.</p>
+            <a href="upload_csv" class="btn btn-outline-dark w-100">Click Here</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script>
+  function validateForm(modalId) {
+      var projectNameInput = document.getElementById(modalId + "project_name");
+      var projectNameError = document.getElementById(modalId + "project_name_error");
+      var modelNameInput = document.getElementById(modalId + "model_name");
+      var modelNameError = document.getElementById(modalId + "model_name_error");
+
+      var isProjectNameValid = validateInput(projectNameInput, projectNameError);
+      var isModelNameValid = validateInput(modelNameInput, modelNameError);
+
+      return isProjectNameValid && isModelNameValid;
+  }
+
+  function validateInput(inputField, errorTag) {
+      var inputValue = inputField.value.trim();
+      var regex = /^[a-zA-Z0-9_]+$/; // Regular expression to allow only alphabets, numbers, and underscore
+      if (!regex.test(inputValue)) {
+          errorTag.innerText = "Only alphabets, numbers, and underscores are allowed.";
+          return false;
+      }
+      errorTag.innerText = ""; // Clear error message if input is valid
+      return true;
+  }
+</script>
+{% endblock body %}

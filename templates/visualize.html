@@ -1,0 +1,171 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>Data Visualization</title>
+    <link rel="stylesheet" type="text/css" href="{% static 'css/bootstrap.css' %}" />
+    <link href="{% static 'css/font-awesome.min.css' %}" rel="stylesheet" />
+    <link href="{% static 'css/style.css' %}" rel="stylesheet" />
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        .chart-container {
+            width: 100%;
+            height: 500px;
+            margin-bottom: 30px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 10px;
+            background: #fff;
+        }
+
+        .no-data-msg {
+            padding: 40px;
+            text-align: center;
+            color: #666;
+            font-size: 18px;
+        }
+    </style>
+</head>
+
+<body class="sub_page">
+    <div class="hero_area">
+        <header class="header_section">
+            <div class="container-fluid">
+                <nav class="navbar navbar-expand-lg custom_nav-container">
+                    <a class="navbar-brand" href="{% url 'index' %}">
+                        <span>DynamicML</span>
+                    </a>
+                </nav>
+            </div>
+        </header>
+    </div>
+
+    <!-- Django Messages -->
+    <div class="container mt-3">
+        {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+        {% endfor %}
+        {% endif %}
+    </div>
+
+    <section class="layout_padding">
+        <div class="container">
+            <div class="heading_container">
+                <h2>Dataset Visualization</h2>
+                <p>Explore your data distributions and correlations before training.</p>
+            </div>
+
+            <!-- Correlation Heatmap -->
+            <div class="row mt-4">
+                <div class="col-12">
+                    <h4>Correlation Heatmap</h4>
+                    {% if graph_corr %}
+                    <div id="corr-heatmap" class="chart-container"></div>
+                    {% else %}
+                    <div class="no-data-msg">No correlation data available (need at least 2 numeric columns)</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Distribution Histograms -->
+            <div class="row mt-4">
+                <div class="col-12">
+                    <h4>Numeric Distributions</h4>
+                </div>
+                {% if graphs_dist %}
+                {% for graph in graphs_dist %}
+                <div class="col-md-6">
+                    <div id="dist-{{ forloop.counter }}" class="chart-container"></div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="col-12">
+                    <div class="no-data-msg">No numeric columns found for distribution plots</div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Categorical Bar Charts -->
+            <div class="row mt-4">
+                <div class="col-12">
+                    <h4>Categorical Counts</h4>
+                </div>
+                {% if graphs_cat %}
+                {% for graph in graphs_cat %}
+                <div class="col-md-6">
+                    <div id="cat-{{ forloop.counter }}" class="chart-container"></div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="col-12">
+                    <div class="no-data-msg">No categorical columns found</div>
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="text-center mt-5">
+                <a href="{% url 'csv_test' %}" class="btn btn-secondary btn-lg">Back to Cleaning</a>
+            </div>
+
+        </div>
+    </section>
+
+    {% if graph_corr %}
+    <script>
+        // Correlation Heatmap
+        try {
+            var corrRaw = "{{ graph_corr|escapejs }}";
+            var corrData = JSON.parse(corrRaw);
+            Plotly.newPlot('corr-heatmap', corrData.data, corrData.layout, { responsive: true });
+        } catch (e) {
+            console.error('Correlation plot error:', e);
+            document.getElementById('corr-heatmap').innerHTML = '<p>Error rendering chart</p>';
+        }
+    </script>
+    {% endif %}
+
+    {% for graph in graphs_dist %}
+    <script>
+        // Distribution Charts
+        (function () {
+            try {
+                var distRaw = "{{ graph|escapejs }}";
+                var distData = JSON.parse(distRaw);
+                Plotly.newPlot('dist-{{ forloop.counter }}', distData.data, distData.layout, { responsive: true });
+            } catch (e) {
+                console.error('Distribution plot error:', e);
+            }
+        })();
+    </script>
+    {% endfor %}
+
+    {% for graph in graphs_cat %}
+    <script>
+        // Categorical Charts
+        (function () {
+            try {
+                var catRaw = "{{ graph|escapejs }}";
+                var catData = JSON.parse(catRaw);
+                Plotly.newPlot('cat-{{ forloop.counter }}', catData.data, catData.layout, { responsive: true });
+            } catch (e) {
+                console.error('Categorical plot error:', e);
+            }
+        })();
+    </script>
+    {% endfor %}
+
+    <script src="{% static 'js/jquery-3.4.1.min.js' %}"></script>
+    <script src="{% static 'js/bootstrap.js' %}"></script>
+</body>
+
+</html>
