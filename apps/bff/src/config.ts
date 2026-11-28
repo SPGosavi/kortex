@@ -18,6 +18,7 @@ const EnvSchema = z
     REDIS_URL: z.string().default("redis://localhost:6379"),
     STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
     LOCAL_STORAGE_DIR: z.string().optional(),
+    SAMPLES_DIR: z.string().optional(),
     MAX_UPLOAD_MB: z.coerce.number().positive().default(100),
 
     // Auth (ADR-005). PUBLIC_URL is the single origin serving both web and API.

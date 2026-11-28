@@ -5,7 +5,7 @@ import { ContractError } from "@kortex/contracts";
 import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import { pinoHttp } from "pino-http";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 
 import {
   AUTH_BASE_PATH,
@@ -20,6 +20,7 @@ import { apiRouter, type RouteDeps } from "./routes.js";
 
 export interface AppDeps extends RouteDeps {
   auth: Auth;
+  githubEnabled: boolean;
   devAuth: boolean;
   adminEmails: string[];
   allowedOrigins: string[];
@@ -54,6 +55,11 @@ export function createApp(deps: AppDeps): express.Express {
     res.json(requireUser(req));
   });
 
+  // Public: what the sign-in screen can offer.
+  app.get("/api/config", (_req, res) => {
+    res.json({ auth: { emailPassword: true, guest: true, github: deps.githubEnabled } });
+  });
+
   const board = new ExpressAdapter();
   board.setBasePath("/api/admin/queues");
   createBullBoard({
@@ -74,7 +80,7 @@ const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message, details: err.details });
   } else if (err instanceof ZodError) {
-    res.status(400).json({ error: "Invalid request", details: err.flatten() });
+    res.status(400).json({ error: "Invalid request", details: z.flattenError(err) });
   } else if (err instanceof SyntaxError && "body" in err) {
     res.status(400).json({ error: "Malformed JSON body" });
   } else {

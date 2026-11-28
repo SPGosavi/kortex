@@ -23,7 +23,7 @@ declare global {
   }
 }
 
-const Email = z.string().email().max(254);
+const Email = z.email().max(254);
 
 /**
  * Attaches `req.user` from the Better Auth session cookie. Doesn't reject:

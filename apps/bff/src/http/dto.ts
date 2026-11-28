@@ -2,13 +2,24 @@ import type { DataSource, ModelCandidate, Project, TrainingRun } from "@prisma/c
 
 // Prisma rows → JSON. Keeps BigInt out of res.json and hides internal fields.
 
-export const projectDto = (p: Project) => ({
+export const projectDto = (
+  p: Project & { _count?: { dataSources: number; runs: number } },
+) => ({
   id: p.id,
   name: p.name,
   createdAt: p.createdAt,
+  dataSourceCount: p._count?.dataSources,
+  runCount: p._count?.runs,
 });
 
 export const dataSourceDto = (ds: DataSource) => ({
+  ...dataSourceSummaryDto(ds),
+  profile: ds.profile,
+  leakageWarnings: ds.leakageWarnings,
+});
+
+/** For lists: everything but the (large) profile. */
+export const dataSourceSummaryDto = (ds: DataSource) => ({
   id: ds.id,
   projectId: ds.projectId,
   kind: ds.kind,
@@ -18,8 +29,6 @@ export const dataSourceDto = (ds: DataSource) => ({
   sizeBytes: Number(ds.sizeBytes),
   rowCount: ds.rowCount,
   columnCount: ds.columnCount,
-  profile: ds.profile,
-  leakageWarnings: ds.leakageWarnings,
   error: ds.error,
   createdAt: ds.createdAt,
 });

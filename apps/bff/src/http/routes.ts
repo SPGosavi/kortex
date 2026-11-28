@@ -10,8 +10,9 @@ import { requireUser } from "../auth/index.js";
 import { cancelKey } from "../queues/progress.js";
 import type { Queues } from "../queues/queues.js";
 import { enqueueProfile, enqueueTrain } from "../services/pipeline.js";
-import type { ObjectStore } from "../storage.js";
-import { dataSourceDto, projectDto, runDto } from "./dto.js";
+import { findSample, listSamples, openSample } from "../samples.js";
+import { datasetKey, type ObjectStore } from "../storage.js";
+import { dataSourceDto, dataSourceSummaryDto, projectDto, runDto } from "./dto.js";
 import { HttpError, notFound } from "./errors.js";
 import { ownedDataSource, ownedProject, ownedRun } from "./ownership.js";
 import { runEventsHandler } from "./sse.js";
@@ -25,17 +26,18 @@ export interface RouteDeps {
   redisUrl: string;
   logger: Logger;
   maxUploadBytes: number;
+  samplesDir: string;
 }
 
 const CreateProject = z.object({ name: z.string().trim().min(1).max(120) });
+const AddSample = z.object({ sample: z.string().min(1).max(64) });
 
 const CreateRun = z.object({
   targetColumn: z.string().min(1),
   problemType: z.enum(["CLASSIFICATION", "REGRESSION"]).optional(),
   primaryMetric: z.string().min(1).max(32).optional(),
   recipe: z
-    .object({ steps: z.array(z.record(z.unknown())).max(100) })
-    .passthrough()
+    .looseObject({ steps: z.array(z.record(z.string(), z.unknown())).max(100) })
     .default({ steps: [] }),
   cvFolds: z.number().int().min(2).max(10).default(5),
   timeBudgetSec: z.number().int().min(1).max(3600).default(60),
@@ -51,8 +53,14 @@ export function apiRouter(deps: RouteDeps): Router {
     const projects = await db.project.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
+      include: { _count: { select: { dataSources: true, runs: true } } },
     });
     res.json(projects.map(projectDto));
+  });
+
+  r.get("/projects/:id", async (req, res) => {
+    const user = requireUser(req);
+    res.json(projectDto(await ownedProject(db, user.id, req.params.id)));
   });
 
   r.post("/projects", async (req, res) => {
@@ -69,26 +77,25 @@ export function apiRouter(deps: RouteDeps): Router {
       where: { projectId: project.id },
       orderBy: { createdAt: "desc" },
     });
-    res.json(sources.map(dataSourceDto));
+    res.json(sources.map(dataSourceSummaryDto));
   });
 
   // ── Upload → storage → DataSource → profile job ───────────────────────────
-  r.post("/projects/:id/data-sources", async (req, res) => {
-    const user = requireUser(req);
-    const project = await ownedProject(db, user.id, req.params.id);
-    const id = randomUUID();
-    const upload = await storeUpload(req, store, id, deps.maxUploadBytes);
-
+  const registerDataSource = async (
+    projectId: string,
+    id: string,
+    file: { key: string; filename: string; sizeBytes: number; sheetName?: string | null },
+  ) => {
     const ds = await db.dataSource.create({
       data: {
         id,
-        projectId: project.id,
-        kind: /\.xlsx?$/i.test(upload.filename) ? "EXCEL" : "CSV",
+        projectId,
+        kind: /\.xlsx?$/i.test(file.filename) ? "EXCEL" : "CSV",
         status: "PROFILING",
-        filename: upload.filename,
-        sheetName: upload.fields.sheetName || null,
-        storageKey: upload.key,
-        sizeBytes: BigInt(upload.sizeBytes),
+        filename: file.filename,
+        sheetName: file.sheetName || null,
+        storageKey: file.key,
+        sizeBytes: BigInt(file.sizeBytes),
       },
     });
     try {
@@ -97,6 +104,43 @@ export function apiRouter(deps: RouteDeps): Router {
       // Row is committed; the reconciler enqueues it once Redis is back.
       logger.error({ err, dataSourceId: ds.id }, "enqueue profile failed");
     }
+    return ds;
+  };
+
+  r.post("/projects/:id/data-sources", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const id = randomUUID();
+    const upload = await storeUpload(req, store, id, deps.maxUploadBytes);
+    const ds = await registerDataSource(project.id, id, {
+      ...upload,
+      sheetName: upload.fields.sheetName,
+    });
+    res.status(202).json(dataSourceDto(ds));
+  });
+
+  // ── Sample datasets (one click, no file needed) ───────────────────────────
+  r.get("/samples", async (req, res) => {
+    requireUser(req);
+    res.json(await listSamples(deps.samplesDir));
+  });
+
+  r.post("/projects/:id/samples", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const { sample: sampleId } = AddSample.parse(req.body);
+    const sample = findSample(sampleId);
+    if (!sample) throw notFound("Sample");
+    const id = randomUUID();
+    const key = datasetKey(id, sample.file);
+    let sizeBytes: number;
+    try {
+      ({ sizeBytes } = await store.putStream(key, openSample(deps.samplesDir, sample)));
+    } catch (err) {
+      logger.error({ err, sample: sample.id }, "sample copy failed");
+      throw new HttpError(503, "That sample isn't available on this server");
+    }
+    const ds = await registerDataSource(project.id, id, { key, filename: sample.file, sizeBytes });
     res.status(202).json(dataSourceDto(ds));
   });
 

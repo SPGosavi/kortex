@@ -4,6 +4,7 @@ import { pino } from "pino";
 
 import { createAuth } from "./auth/index.js";
 import { loadConfig } from "./config.js";
+import { DEFAULT_SAMPLES_DIR } from "./samples.js";
 import { createApp } from "./http/app.js";
 import { createQueueEvents, createQueues } from "./queues/queues.js";
 import { startReconciler, wireQueueEvents } from "./services/sync.js";
@@ -58,6 +59,8 @@ async function main() {
       github: config.github,
     }),
     devAuth: config.DEV_AUTH,
+    githubEnabled: Boolean(config.github),
+    samplesDir: config.SAMPLES_DIR || DEFAULT_SAMPLES_DIR,
     adminEmails: config.ADMIN_EMAILS,
     allowedOrigins: config.allowedOrigins,
   });
