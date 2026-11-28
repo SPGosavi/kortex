@@ -37,7 +37,6 @@ still happily return a confident prediction.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 import numpy as np
@@ -54,8 +53,8 @@ from core.recipe.schema import (
     CoerceNumericStep,
     ColumnExpr,
     ComparisonOp,
-    DatePart,
     DateDiffExpr,
+    DatePart,
     DatePartExpr,
     DeriveStep,
     DropColumnsStep,
@@ -83,14 +82,14 @@ from core.recipe.schema import (
 )
 
 __all__ = [
-    "StepState",
     "OpExecutionError",
+    "StepState",
     "apply_reshape_step",
     "apply_reshape_steps",
-    "fit_step",
-    "transform_step",
-    "fit_transform_step",
     "coerce_numeric_series",
+    "fit_step",
+    "fit_transform_step",
+    "transform_step",
 ]
 
 StepState = dict[str, Any]
@@ -226,7 +225,7 @@ def coerce_numeric_series(
     if pattern != StripPattern.AUTO:
         try:
             candidate = _PATTERN_FNS[pattern](s)
-        except Exception:
+        except (ValueError, TypeError, AttributeError):
             candidate = plain
         ratio = _success_ratio(s, candidate)
         # Explicit pattern is honoured if it clears the bar, even when `plain`
@@ -238,7 +237,7 @@ def coerce_numeric_series(
     for candidate_pattern in _AUTO_ORDER:
         try:
             candidate = _PATTERN_FNS[candidate_pattern](s)
-        except Exception:
+        except (ValueError, TypeError, AttributeError):
             continue
         ratio = _success_ratio(s, candidate)
         if ratio > best_ratio:

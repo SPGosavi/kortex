@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -60,7 +60,7 @@ def health() -> dict[str, str]:
 
 @app.post("/profile", response_model=ProfileResponse)
 async def profile_upload(
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
     target_column: str | None = Form(default=None),
     sheet_name: str | None = Form(default=None),
 ) -> ProfileResponse:

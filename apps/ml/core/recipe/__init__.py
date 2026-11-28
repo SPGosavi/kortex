@@ -43,25 +43,22 @@ from core.recipe.schema import (
 )
 
 __all__ = [
-    # schema
+    "AlignColumns",
+    "OpExecutionError",
     "Recipe",
     "RecipeStep",
     "RecipeValidationError",
     "Stage",
     "StepSource",
+    "StepTransformer",
+    "TargetEncodeTransformer",
     "ValidationIssue",
-    # ops
-    "OpExecutionError",
     "apply_reshape_step",
     "apply_reshape_steps",
     "coerce_numeric_series",
-    "fit_step",
-    "transform_step",
-    # compiler
-    "AlignColumns",
-    "StepTransformer",
-    "TargetEncodeTransformer",
     "compile_recipe",
     "find_step",
+    "fit_step",
     "prepare_training_frame",
+    "transform_step",
 ]

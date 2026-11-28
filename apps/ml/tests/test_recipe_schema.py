@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from core.recipe import Recipe, Stage, StepSource
+from core.recipe import Recipe
 from core.recipe.schema import RecipeValidationError
 
 COLUMNS = ["customer_id", "signup_date", "region", "monthly_price", "tenure", "churn"]

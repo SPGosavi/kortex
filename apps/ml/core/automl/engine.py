@@ -15,8 +15,9 @@ Ports and upgrades ``DynamicML/automl_engine.py``:
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -414,9 +415,12 @@ class AutoMLEngine:
         run_start = time.monotonic()
 
         for name, estimator in models.items():
-            if self.time_budget_sec is not None and candidates:
-                if (time.monotonic() - run_start) >= self.time_budget_sec:
-                    break
+            if (
+                self.time_budget_sec is not None
+                and candidates
+                and (time.monotonic() - run_start) >= self.time_budget_sec
+            ):
+                break
 
             t0 = time.monotonic()
             pipe = Pipeline(
@@ -433,7 +437,13 @@ class AutoMLEngine:
                         y_proba = cross_val_predict(
                             pipe, X, y, cv=splitter, method="predict_proba"
                         )
-                    except Exception:
+                    except (
+                        AttributeError,
+                        NotImplementedError,
+                        RuntimeError,
+                        TypeError,
+                        ValueError,
+                    ):
                         y_proba = None
 
                 # Compute per-fold primary score and full out-of-fold metrics.
@@ -473,7 +483,7 @@ class AutoMLEngine:
                     status="done",
                     pipeline=pipe,
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 res = ModelResult(
                     name=name,
                     primary_metric=primary_metric,

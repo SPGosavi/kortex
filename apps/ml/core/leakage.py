@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Literal
 
 import numpy as np
@@ -12,6 +13,8 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from core.automl.engine import infer_problem_type
+
+logger = logging.getLogger(__name__)
 
 LeakageSeverity = Literal["high", "medium", "low"]
 LeakageKind = Literal["identifier", "perfect_predictor", "target_duplicate", "constant"]
@@ -143,7 +146,8 @@ def detect_leakage(
                         message=f"Single feature '{col}' predicts '{target_column}' with F1={score:.3f} on its own. Check it isn't only known after the outcome.",
                     )
                 )
-        except Exception:
+        except (ValueError, TypeError, KeyError, RuntimeError) as exc:
+            logger.debug("Skipping leakage check for column %s: %s", col, exc)
             continue
 
     return warnings
