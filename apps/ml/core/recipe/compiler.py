@@ -56,12 +56,12 @@ from core.recipe import ops
 from core.recipe.schema import Recipe, Stage, TargetEncodeStep
 
 __all__ = [
-    "compile_recipe",
-    "prepare_training_frame",
-    "find_step",
+    "AlignColumns",
     "StepTransformer",
     "TargetEncodeTransformer",
-    "AlignColumns",
+    "compile_recipe",
+    "find_step",
+    "prepare_training_frame",
 ]
 
 

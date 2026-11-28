@@ -1,0 +1,272 @@
+import { randomUUID } from "node:crypto";
+
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { Router } from "express";
+import type { Redis } from "ioredis";
+import type { Logger } from "pino";
+import { z } from "zod";
+
+import { requireUser } from "../auth/index.js";
+import { cancelKey } from "../queues/progress.js";
+import type { Queues } from "../queues/queues.js";
+import { enqueueProfile, enqueueTrain } from "../services/pipeline.js";
+import { findSample, listSamples, openSample } from "../samples.js";
+import { datasetKey, type ObjectStore } from "../storage.js";
+import { dataSourceDto, dataSourceSummaryDto, projectDto, runDto } from "./dto.js";
+import { HttpError, notFound } from "./errors.js";
+import { ownedDataSource, ownedProject, ownedRun } from "./ownership.js";
+import { runEventsHandler } from "./sse.js";
+import { storeUpload } from "./upload.js";
+
+export interface RouteDeps {
+  db: PrismaClient;
+  queues: Queues;
+  store: ObjectStore;
+  redis: Redis;
+  redisUrl: string;
+  logger: Logger;
+  maxUploadBytes: number;
+  samplesDir: string;
+}
+
+const CreateProject = z.object({ name: z.string().trim().min(1).max(120) });
+const AddSample = z.object({ sample: z.string().min(1).max(64) });
+
+const CreateRun = z.object({
+  targetColumn: z.string().min(1),
+  problemType: z.enum(["CLASSIFICATION", "REGRESSION"]).optional(),
+  primaryMetric: z.string().min(1).max(32).optional(),
+  recipe: z
+    .looseObject({ steps: z.array(z.record(z.string(), z.unknown())).max(100) })
+    .default({ steps: [] }),
+  cvFolds: z.number().int().min(2).max(10).default(5),
+  timeBudgetSec: z.number().int().min(1).max(3600).default(60),
+});
+
+export function apiRouter(deps: RouteDeps): Router {
+  const { db, queues, store, redis, logger } = deps;
+  const r = Router();
+
+  // ── Projects ──────────────────────────────────────────────────────────────
+  r.get("/projects", async (req, res) => {
+    const user = requireUser(req);
+    const projects = await db.project.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: { _count: { select: { dataSources: true, runs: true } } },
+    });
+    res.json(projects.map(projectDto));
+  });
+
+  r.get("/projects/:id", async (req, res) => {
+    const user = requireUser(req);
+    res.json(projectDto(await ownedProject(db, user.id, req.params.id)));
+  });
+
+  r.post("/projects", async (req, res) => {
+    const user = requireUser(req);
+    const { name } = CreateProject.parse(req.body);
+    const project = await db.project.create({ data: { userId: user.id, name } });
+    res.status(201).json(projectDto(project));
+  });
+
+  r.get("/projects/:id/data-sources", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const sources = await db.dataSource.findMany({
+      where: { projectId: project.id },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json(sources.map(dataSourceSummaryDto));
+  });
+
+  // ── Upload → storage → DataSource → profile job ───────────────────────────
+  const registerDataSource = async (
+    projectId: string,
+    id: string,
+    file: { key: string; filename: string; sizeBytes: number; sheetName?: string | null },
+  ) => {
+    const ds = await db.dataSource.create({
+      data: {
+        id,
+        projectId,
+        kind: /\.xlsx?$/i.test(file.filename) ? "EXCEL" : "CSV",
+        status: "PROFILING",
+        filename: file.filename,
+        sheetName: file.sheetName || null,
+        storageKey: file.key,
+        sizeBytes: BigInt(file.sizeBytes),
+      },
+    });
+    try {
+      await enqueueProfile(queues, ds);
+    } catch (err) {
+      // Row is committed; the reconciler enqueues it once Redis is back.
+      logger.error({ err, dataSourceId: ds.id }, "enqueue profile failed");
+    }
+    return ds;
+  };
+
+  r.post("/projects/:id/data-sources", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const id = randomUUID();
+    const upload = await storeUpload(req, store, id, deps.maxUploadBytes);
+    const ds = await registerDataSource(project.id, id, {
+      ...upload,
+      sheetName: upload.fields.sheetName,
+    });
+    res.status(202).json(dataSourceDto(ds));
+  });
+
+  // ── Sample datasets (one click, no file needed) ───────────────────────────
+  r.get("/samples", async (req, res) => {
+    requireUser(req);
+    res.json(await listSamples(deps.samplesDir));
+  });
+
+  r.post("/projects/:id/samples", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const { sample: sampleId } = AddSample.parse(req.body);
+    const sample = findSample(sampleId);
+    if (!sample) throw notFound("Sample");
+    const id = randomUUID();
+    const key = datasetKey(id, sample.file);
+    let sizeBytes: number;
+    try {
+      ({ sizeBytes } = await store.putStream(key, openSample(deps.samplesDir, sample)));
+    } catch (err) {
+      logger.error({ err, sample: sample.id }, "sample copy failed");
+      throw new HttpError(503, "That sample isn't available on this server");
+    }
+    const ds = await registerDataSource(project.id, id, { key, filename: sample.file, sizeBytes });
+    res.status(202).json(dataSourceDto(ds));
+  });
+
+  r.get("/data-sources/:id", async (req, res) => {
+    const user = requireUser(req);
+    res.json(dataSourceDto(await ownedDataSource(db, user.id, req.params.id)));
+  });
+
+  // ── Runs ──────────────────────────────────────────────────────────────────
+  r.post("/data-sources/:id/runs", async (req, res) => {
+    const user = requireUser(req);
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    const body = CreateRun.parse(req.body);
+
+    if (ds.status === "PROFILING") throw new HttpError(409, "Data source is still being profiled");
+    if (ds.status === "FAILED") throw new HttpError(409, `Data source failed: ${ds.error ?? ""}`);
+    const columns = ((ds.profile as { columns?: { name: string }[] } | null)?.columns ?? []).map(
+      (c) => c.name,
+    );
+    if (!columns.includes(body.targetColumn)) {
+      throw new HttpError(400, `Unknown target column '${body.targetColumn}'`, { columns });
+    }
+
+    const { run, dataset } = await db.$transaction(async (tx) => {
+      const dataset = await resolveDatasetVersion(tx, ds.id, body.recipe);
+      const run = await tx.trainingRun.create({
+        data: {
+          projectId: ds.projectId,
+          datasetId: dataset.id,
+          targetColumn: body.targetColumn,
+          problemType: body.problemType,
+          primaryMetric: body.primaryMetric,
+          cvFolds: body.cvFolds,
+          timeBudgetSec: body.timeBudgetSec,
+        },
+      });
+      return { run, dataset };
+    });
+    try {
+      await enqueueTrain(queues, run, dataset, ds);
+    } catch (err) {
+      logger.error({ err, runId: run.id }, "enqueue train failed");
+    }
+    res.status(202).json(runDto(run));
+  });
+
+  r.get("/runs/:id", async (req, res) => {
+    const user = requireUser(req);
+    const owned = await ownedRun(db, user.id, req.params.id);
+    const run = await db.trainingRun.findUniqueOrThrow({
+      where: { id: owned.id },
+      include: { candidates: { orderBy: { rank: "asc" } } },
+    });
+    res.json(runDto(run));
+  });
+
+  r.get("/runs/:id/events", runEventsHandler(deps));
+
+  r.post("/runs/:id/cancel", async (req, res) => {
+    const user = requireUser(req);
+    const run = await ownedRun(db, user.id, req.params.id);
+    if (run.status !== "QUEUED" && run.status !== "RUNNING") {
+      throw new HttpError(409, `Run is already ${run.status.toLowerCase()}`);
+    }
+    const job = await queues.train.getJob(run.id);
+    const state = job ? await job.getState() : "missing";
+    if (job && (state === "waiting" || state === "delayed" || state === "prioritized")) {
+      await job.remove();
+    }
+    if (state !== "active") {
+      // Never started (or job gone): cancel directly.
+      await db.trainingRun.updateMany({
+        where: { id: run.id, status: { in: ["QUEUED", "RUNNING"] } },
+        data: { status: "CANCELLED", finishedAt: new Date() },
+      });
+    } else {
+      // Running: the worker checks this key between models (ADR-004).
+      await redis.set(cancelKey(run.id), "1", "EX", 3600);
+    }
+    res.status(202).json({ id: run.id, cancelRequested: true });
+  });
+
+  // Human-in-the-loop: the user picks the model; "recommended" is only a hint.
+  r.post("/runs/:id/candidates/:candidateId/select", async (req, res) => {
+    const user = requireUser(req);
+    const run = await ownedRun(db, user.id, req.params.id);
+    if (run.status !== "DONE") throw new HttpError(409, "Run hasn't finished");
+    const candidate = await db.modelCandidate.findFirst({
+      where: { id: req.params.candidateId, runId: run.id, status: "done" },
+    });
+    if (!candidate) throw notFound("Candidate");
+    await db.$transaction([
+      db.modelCandidate.updateMany({ where: { runId: run.id }, data: { isSelected: false } }),
+      db.modelCandidate.update({ where: { id: candidate.id }, data: { isSelected: true } }),
+    ]);
+    res.json({ runId: run.id, selectedCandidateId: candidate.id });
+  });
+
+  return r;
+}
+
+/** Reuse the latest dataset version if its recipe is identical, else add a new version. */
+async function resolveDatasetVersion(
+  tx: Prisma.TransactionClient,
+  dataSourceId: string,
+  recipe: Record<string, unknown>,
+) {
+  const latest = await tx.dataset.findFirst({
+    where: { dataSourceId },
+    orderBy: { version: "desc" },
+  });
+  if (latest && stableJson(latest.recipe) === stableJson(recipe)) return latest;
+  return tx.dataset.create({
+    data: {
+      dataSourceId,
+      version: (latest?.version ?? 0) + 1,
+      recipe: recipe as Prisma.InputJsonValue,
+      parentId: latest?.id,
+    },
+  });
+}
+
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_k, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+}

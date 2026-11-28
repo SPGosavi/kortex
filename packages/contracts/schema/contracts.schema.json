@@ -1,0 +1,635 @@
+{
+  "$defs": {
+    "CandidateResult": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "type": "string"
+        },
+        "artifact_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cv_scores": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "is_recommended": {
+          "default": false,
+          "type": "boolean"
+        },
+        "metrics": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "primary_metric": {
+          "type": "string"
+        },
+        "primary_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "done",
+            "failed"
+          ],
+          "type": "string"
+        },
+        "train_seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "algorithm",
+        "status",
+        "primary_metric",
+        "primary_score",
+        "cv_scores",
+        "metrics",
+        "train_seconds",
+        "error",
+        "artifact_key",
+        "is_recommended"
+      ],
+      "title": "CandidateResult",
+      "type": "object"
+    },
+    "ColumnProfile": {
+      "properties": {
+        "dtype": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "null_count": {
+          "type": "integer"
+        },
+        "null_pct": {
+          "type": "number"
+        },
+        "numeric_summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sample_values": {
+          "items": {},
+          "type": "array"
+        },
+        "semantic_type": {
+          "enum": [
+            "id",
+            "categorical",
+            "numeric",
+            "datetime",
+            "text",
+            "currency",
+            "boolean"
+          ],
+          "type": "string"
+        },
+        "top_values": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ValueCount"
+          },
+          "type": "array"
+        },
+        "unique_count": {
+          "type": "integer"
+        },
+        "unique_pct": {
+          "type": "number"
+        },
+        "warnings": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "dtype",
+        "semantic_type",
+        "null_count",
+        "null_pct",
+        "unique_count",
+        "unique_pct",
+        "sample_values"
+      ],
+      "title": "ColumnProfile",
+      "type": "object"
+    },
+    "DatasetProfile": {
+      "properties": {
+        "column_count": {
+          "type": "integer"
+        },
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/ColumnProfile"
+          },
+          "type": "array"
+        },
+        "duplicate_rows": {
+          "type": "integer"
+        },
+        "memory_bytes": {
+          "type": "integer"
+        },
+        "row_count": {
+          "type": "integer"
+        },
+        "target_suggestions": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "row_count",
+        "column_count",
+        "duplicate_rows",
+        "memory_bytes",
+        "columns"
+      ],
+      "title": "DatasetProfile",
+      "type": "object"
+    },
+    "FeatureImportance": {
+      "properties": {
+        "feature": {
+          "type": "string"
+        },
+        "importance": {
+          "type": "number"
+        },
+        "std": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "feature",
+        "importance",
+        "std"
+      ],
+      "title": "FeatureImportance",
+      "type": "object"
+    },
+    "LeakageWarning": {
+      "properties": {
+        "column": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "identifier",
+            "perfect_predictor",
+            "target_duplicate",
+            "constant"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recommended_action": {
+          "default": "drop_columns",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "kind",
+        "severity",
+        "message"
+      ],
+      "title": "LeakageWarning",
+      "type": "object"
+    },
+    "NumericSummary": {
+      "properties": {
+        "histogram_counts": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "histogram_edges": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "max": {
+          "type": "number"
+        },
+        "mean": {
+          "type": "number"
+        },
+        "median": {
+          "type": "number"
+        },
+        "min": {
+          "type": "number"
+        },
+        "q25": {
+          "type": "number"
+        },
+        "q75": {
+          "type": "number"
+        },
+        "std": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "min",
+        "max",
+        "mean",
+        "median",
+        "std",
+        "q25",
+        "q75",
+        "histogram_edges",
+        "histogram_counts"
+      ],
+      "title": "NumericSummary",
+      "type": "object"
+    },
+    "ProfileJob": {
+      "additionalProperties": false,
+      "description": "``jobId`` = ``profile-{data_source_id}``.",
+      "properties": {
+        "data_source_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "filename": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sheet_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "storage_key": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "target_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "data_source_id",
+        "storage_key",
+        "filename"
+      ],
+      "title": "ProfileJob",
+      "type": "object"
+    },
+    "ProfileResult": {
+      "additionalProperties": false,
+      "properties": {
+        "column_count": {
+          "type": "integer"
+        },
+        "leakage_warnings": {
+          "items": {
+            "$ref": "#/$defs/LeakageWarning"
+          },
+          "type": "array"
+        },
+        "profile": {
+          "$ref": "#/$defs/DatasetProfile"
+        },
+        "row_count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "row_count",
+        "column_count",
+        "profile",
+        "leakage_warnings"
+      ],
+      "title": "ProfileResult",
+      "type": "object"
+    },
+    "TrainJob": {
+      "additionalProperties": false,
+      "description": "``jobId`` = ``run_id`` (BullMQ ignores a duplicate add, ADR-004).",
+      "properties": {
+        "cv_folds": {
+          "default": 5,
+          "maximum": 10,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "filename": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "primary_metric": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "problem_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "classification",
+                "regression"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "recipe": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sheet_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "storage_key": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "target_column": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "time_budget_sec": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 3600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "run_id",
+        "storage_key",
+        "filename",
+        "target_column"
+      ],
+      "title": "TrainJob",
+      "type": "object"
+    },
+    "TrainResult": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CandidateResult"
+          },
+          "type": "array"
+        },
+        "class_labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "feature_importance": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FeatureImportance"
+          },
+          "type": "array"
+        },
+        "feature_names": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "outcome": {
+          "enum": [
+            "completed",
+            "cancelled"
+          ],
+          "type": "string"
+        },
+        "primary_metric": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "problem_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "classification",
+                "regression"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "recommended_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "outcome",
+        "problem_type",
+        "primary_metric",
+        "recommended_model",
+        "feature_names",
+        "class_labels",
+        "candidates",
+        "feature_importance"
+      ],
+      "title": "TrainResult",
+      "type": "object"
+    },
+    "ValueCount": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "pct": {
+          "type": "number"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "count",
+        "pct"
+      ],
+      "title": "ValueCount",
+      "type": "object"
+    }
+  },
+  "$id": "https://kortex.dev/contracts.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated from apps/ml/workers/contracts.py. Do not edit by hand.",
+  "properties": {
+    "ProfileJob": {
+      "$ref": "#/$defs/ProfileJob"
+    },
+    "ProfileResult": {
+      "$ref": "#/$defs/ProfileResult"
+    },
+    "TrainJob": {
+      "$ref": "#/$defs/TrainJob"
+    },
+    "TrainResult": {
+      "$ref": "#/$defs/TrainResult"
+    }
+  },
+  "title": "KortexContracts",
+  "type": "object",
+  "x-queues": {
+    "profile": "kortex-profile",
+    "train": "kortex-train"
+  }
+}

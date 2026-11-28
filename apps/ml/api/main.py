@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -14,7 +14,7 @@ from core.codegen import generate_export_bundle
 from core.ingestion import load_csv_bytes, load_excel_bytes
 from core.leakage import LeakageWarning, detect_leakage
 from core.profiling import DatasetProfile, profile_dataframe
-from core.recipe import Recipe, ValidationIssue, prepare_training_frame
+from core.recipe import Recipe, ValidationIssue
 from core.recipe.ops import apply_reshape_steps, fit_step, transform_step
 
 app = FastAPI(title="Kortex ML Service", version="0.1.0")
@@ -60,7 +60,7 @@ def health() -> dict[str, str]:
 
 @app.post("/profile", response_model=ProfileResponse)
 async def profile_upload(
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File()],
     target_column: str | None = Form(default=None),
     sheet_name: str | None = Form(default=None),
 ) -> ProfileResponse:
@@ -115,17 +115,10 @@ def train_json(req: TrainJsonRequest) -> dict[str, Any]:
 
     importances: list[FeatureImportance] = []
     if result.recommended_model and result.recommended_model in engine.trained_models:
-        if req.recipe is not None:
-            X, y = prepare_training_frame(df, req.recipe, req.target_column)
-        else:
-            X = df.drop(columns=[req.target_column])
-            y = df[req.target_column]
-        if engine.target_encoder is not None:
-            y = engine.target_encoder.transform(y.astype(str))
         importances = explain_model(
             engine.trained_models[result.recommended_model],
-            X,
-            y,
+            engine.train_X,
+            engine.train_y,
             problem_type=result.problem_type,
         )
 

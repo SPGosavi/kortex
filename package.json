@@ -3,16 +3,19 @@
   "private": true,
   "packageManager": "pnpm@9.15.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
+    "dev:db": "pglite-server --db=.data/pglite --host=127.0.0.1 --port=5432",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
     "turbo": "^2.3.0",
     "typescript": "^5.7.0"
   }

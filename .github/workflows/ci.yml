@@ -23,16 +23,23 @@ jobs:
   web-and-bff:
     name: TypeScript & Prisma
     runs-on: ubuntu-latest
+    env:
+      # Prisma validate/generate only need a syntactically valid URL; nothing connects.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @kortex/bff prisma:validate
+      - run: pnpm --filter @kortex/bff prisma:generate
+      - name: Contract types are up to date
+        run: |
+          pnpm --filter @kortex/contracts generate
+          git diff --exit-code packages/contracts
       - run: pnpm run typecheck
       - run: pnpm run lint
+      - run: pnpm --filter @kortex/bff test

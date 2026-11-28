@@ -1,1 +1,1 @@
-"""Kortex background RQ workers."""
+"""Kortex background BullMQ workers (ADR-004)."""

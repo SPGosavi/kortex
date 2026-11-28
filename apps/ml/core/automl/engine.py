@@ -15,8 +15,9 @@ Ports and upgrades ``DynamicML/automl_engine.py``:
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -40,7 +41,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, OneHotEncoder, StandardScaler
 
 from core.automl.registry import ProblemType, get_models
-from core.recipe import Recipe, compile_recipe, prepare_training_frame
+from core.recipe import Recipe, coerce_numeric_series, compile_recipe, prepare_training_frame
 
 __all__ = [
     "AutoMLEngine",
@@ -344,6 +345,10 @@ class AutoMLEngine:
         self.feature_names: list[str] = []
         self.trained_models: dict[str, Pipeline] = {}
         self.last_result: TrainingResult | None = None
+        self.dropped_target_rows = 0
+        # The exact (X, encoded y) the models were fit on, for explainability.
+        self.train_X: pd.DataFrame | None = None
+        self.train_y: np.ndarray | None = None
 
     def _build_preprocessor(self, X: pd.DataFrame) -> Any:
         if self.recipe is not None:
@@ -367,10 +372,25 @@ class AutoMLEngine:
         if len(X) == 0:
             raise ValueError("dataset has 0 rows after preprocessing")
 
-        self.feature_names = list(X.columns)
-
         if self.problem_type is None:
             self.problem_type = infer_problem_type(y_raw).problem_type
+
+        if self.problem_type == "regression" and not pd.api.types.is_numeric_dtype(y_raw):
+            # "$1,200"-style targets: same adaptive coercion the recipe uses for features.
+            y_raw, _, _ = coerce_numeric_series(y_raw)
+            y_raw = pd.to_numeric(y_raw, errors="coerce")
+
+        # Rows without a target can't be learned from; models would fail on NaN
+        # (regression) or learn a bogus "nan" class (classification).
+        has_target = y_raw.notna().to_numpy()
+        self.dropped_target_rows = int((~has_target).sum())
+        if self.dropped_target_rows:
+            X = X.loc[has_target].reset_index(drop=True)
+            y_raw = y_raw.loc[has_target].reset_index(drop=True)
+        if len(X) < 2:
+            raise ValueError(f"target column '{self.target_column}' has fewer than 2 non-empty values")
+
+        self.feature_names = list(X.columns)
 
         if self.problem_type == "classification":
             self.target_encoder = LabelEncoder()
@@ -391,12 +411,16 @@ class AutoMLEngine:
         models = get_models(self.problem_type, random_state=self.random_state)
         candidates: list[ModelResult] = []
         self.trained_models = {}
+        self.train_X, self.train_y = X, y
         run_start = time.monotonic()
 
         for name, estimator in models.items():
-            if self.time_budget_sec is not None and candidates:
-                if (time.monotonic() - run_start) >= self.time_budget_sec:
-                    break
+            if (
+                self.time_budget_sec is not None
+                and candidates
+                and (time.monotonic() - run_start) >= self.time_budget_sec
+            ):
+                break
 
             t0 = time.monotonic()
             pipe = Pipeline(
@@ -413,7 +437,13 @@ class AutoMLEngine:
                         y_proba = cross_val_predict(
                             pipe, X, y, cv=splitter, method="predict_proba"
                         )
-                    except Exception:
+                    except (
+                        AttributeError,
+                        NotImplementedError,
+                        RuntimeError,
+                        TypeError,
+                        ValueError,
+                    ):
                         y_proba = None
 
                 # Compute per-fold primary score and full out-of-fold metrics.
@@ -453,7 +483,7 @@ class AutoMLEngine:
                     status="done",
                     pipeline=pipe,
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 res = ModelResult(
                     name=name,
                     primary_metric=primary_metric,

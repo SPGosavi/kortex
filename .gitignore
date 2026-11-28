@@ -122,6 +122,7 @@ pnpm-debug.log*
 
 # Build output
 .next/
+next-env.d.ts
 out/
 .turbo/
 .swc/
@@ -147,6 +148,11 @@ blob-report/
 minio-data/
 pgdata/
 redis-data/
+# Docker-free dev: downloaded binaries + local data (scripts/dev/redis.ps1, LOCAL_STORAGE_DIR)
+.devtools/
+.data/
+# Hallmark: keep the build log (design memory), not its render screenshots
+.hallmark/shots/
 
 # ─── Editors & OS ─────────────────────────────────────────────────────────────
 .vscode/*

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Literal
 
 import numpy as np
@@ -12,6 +13,8 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from core.automl.engine import infer_problem_type
+
+logger = logging.getLogger(__name__)
 
 LeakageSeverity = Literal["high", "medium", "low"]
 LeakageKind = Literal["identifier", "perfect_predictor", "target_duplicate", "constant"]
@@ -74,7 +77,7 @@ def detect_leakage(
                     kind="identifier",
                     severity="medium",
                     score=round(unique_ratio, 3),
-                    message=f"'{col}' is {unique_ratio:.0%} unique — likely an ID column that can cause memorisation.",
+                    message=f"'{col}' is {unique_ratio:.0%} unique. It's likely an ID column, which lets a model memorise rows.",
                 )
             )
             continue
@@ -127,7 +130,7 @@ def detect_leakage(
                             kind="perfect_predictor",
                             severity="high",
                             score=round(score, 3),
-                            message=f"Single feature '{col}' predicts '{target_column}' with R²={score:.3f} — verify it is not post-outcome leakage.",
+                            message=f"Single feature '{col}' predicts '{target_column}' with R²={score:.3f} on its own. Check it isn't only known after the outcome.",
                         )
                     )
                 continue
@@ -140,10 +143,11 @@ def detect_leakage(
                         kind="perfect_predictor",
                         severity="high",
                         score=round(score, 3),
-                        message=f"Single feature '{col}' predicts '{target_column}' with F1={score:.3f} — verify it is not post-outcome leakage.",
+                        message=f"Single feature '{col}' predicts '{target_column}' with F1={score:.3f} on its own. Check it isn't only known after the outcome.",
                     )
                 )
-        except Exception:
+        except (ValueError, TypeError, KeyError, RuntimeError) as exc:
+            logger.debug("Skipping leakage check for column %s: %s", col, exc)
             continue
 
     return warnings

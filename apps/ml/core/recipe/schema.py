@@ -58,7 +58,7 @@ from __future__ import annotations
 import hashlib
 import json
 from enum import Enum
-from typing import Annotated, ClassVar, Literal, Union
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
     BaseModel,
@@ -72,10 +72,10 @@ from pydantic import (
 __all__ = [
     "Recipe",
     "RecipeStep",
+    "RecipeValidationError",
     "Stage",
     "StepSource",
     "ValidationIssue",
-    "RecipeValidationError",
 ]
 
 
@@ -85,7 +85,7 @@ __all__ = [
 
 ColumnName = Annotated[str, StringConstraints(min_length=1, max_length=256, strip_whitespace=True)]
 StepId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,64}$")]
-Scalar = Union[float, int, str, bool, None]
+Scalar = float | int | str | bool | None
 
 MAX_STEPS = 100
 """Hard cap on recipe length. Guards against runaway LLM generation."""
@@ -372,17 +372,15 @@ class AggregateByExpr(_Expr):
 
 
 Expr = Annotated[
-    Union[
-        ColumnExpr,
-        LiteralExpr,
-        ArithmeticExpr,
-        MathExpr,
-        DatePartExpr,
-        DateDiffExpr,
-        StringLengthExpr,
-        BinningExpr,
-        AggregateByExpr,
-    ],
+    ColumnExpr
+    | LiteralExpr
+    | ArithmeticExpr
+    | MathExpr
+    | DatePartExpr
+    | DateDiffExpr
+    | StringLengthExpr
+    | BinningExpr
+    | AggregateByExpr,
     Field(discriminator="kind"),
 ]
 
@@ -852,23 +850,19 @@ class DeriveStep(BaseStep):
 # ───────────────────────────────────────────────────────────────────────────────
 
 RecipeStep = Annotated[
-    Union[
-        # RESHAPE
-        DropRowsNaStep,
-        DropDuplicatesStep,
-        FilterRowsStep,
-        # TRANSFORM
-        DropColumnsStep,
-        RenameStep,
-        CoerceNumericStep,
-        CoerceDatetimeStep,
-        ImputeStep,
-        EncodeStep,
-        TargetEncodeStep,
-        ScaleStep,
-        ClipOutliersStep,
-        DeriveStep,
-    ],
+    DropRowsNaStep
+    | DropDuplicatesStep
+    | FilterRowsStep
+    | DropColumnsStep
+    | RenameStep
+    | CoerceNumericStep
+    | CoerceDatetimeStep
+    | ImputeStep
+    | EncodeStep
+    | TargetEncodeStep
+    | ScaleStep
+    | ClipOutliersStep
+    | DeriveStep,
     Field(discriminator="op"),
 ]
 

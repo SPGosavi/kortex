@@ -21,7 +21,8 @@ services:
     image: redis:7-alpine
     container_name: kortex-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    # BullMQ requires noeviction: evicting queue keys silently loses jobs (ADR-004).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:

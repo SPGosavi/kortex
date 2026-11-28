@@ -1,0 +1,26 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "console",
+  "axes": "dark/grotesk-sans/chromatic-amber",
+  "hero": "none (app screen)",
+  "nav": "top bar: wordmark + crumb, Simple/Learn switch, account",
+  "footer": "none (app)",
+  "imagery": "none; product data only",
+  "photos": [],
+  "entry": "sign-in with guest primary",
+  "fingerprint": "app/console/topbar/table-signature",
+  "signature": "profile table, measured readings in mono, leakage warning on its row",
+  "sections": [
+   "sign-in",
+   "projects",
+   "connect",
+   "profile"
+  ],
+  "waived": [],
+  "prompt": "Kortex Phase 3 foundation: sign-in, projects, connect, profile",
+  "date": "2026-11-28",
+  "mode": "build"
+ }
+]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from typing import Any, Literal
 
 import numpy as np
@@ -105,12 +106,10 @@ def _infer_semantic_type(name: str, s: pd.Series, n_rows: int) -> SemanticType:
             return "numeric"
 
         # Check datetime strings
-        try:
+        with suppress(ValueError, TypeError, OverflowError):
             parsed_dt = pd.to_datetime(sample, errors="coerce", format="mixed")
             if float(parsed_dt.notna().mean()) >= 0.8:
                 return "datetime"
-        except Exception:
-            pass
 
     if n_rows >= 20 and n_unique / max(1, n_valid) >= 0.95:
         avg_len = float(str_vals.str.len().mean()) if n_valid else 0.0
@@ -170,7 +169,7 @@ def profile_dataframe(df: pd.DataFrame) -> DatasetProfile:
         if unique_count <= 1:
             warnings.append("constant column (no variance)")
         if semantic == "id":
-            warnings.append("likely identifier — consider dropping before training")
+            warnings.append("likely identifier; consider dropping it before training")
 
         num_summary = _numeric_summary(s) if semantic in ("numeric", "currency") else None
         top_values: list[ValueCount] = []
