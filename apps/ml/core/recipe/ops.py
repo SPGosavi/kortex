@@ -461,6 +461,44 @@ def apply_reshape_steps(df: pd.DataFrame, recipe: Recipe) -> pd.DataFrame:
 # ═══════════════════════════════════════════════════════════════════════════════
 
 
+def _infer_datetime_format(s: pd.Series, dayfirst: bool = False) -> str | None:
+    """Infer a concrete strptime format from non-null values so it can be pinned."""
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return None
+    non_null = s.dropna().astype("string").str.strip()
+    if len(non_null) == 0:
+        return None
+    sample = non_null.iloc[:200]
+
+    slash_dash = (
+        ["%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y", "%m/%d/%Y", "%m-%d-%Y", "%m/%d/%y", "%m-%d-%y"]
+        if dayfirst
+        else ["%m/%d/%Y", "%m-%d-%Y", "%m/%d/%y", "%m-%d-%y", "%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d-%m-%y"]
+    )
+    candidates = [
+        "%Y-%m-%d",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y/%m/%d",
+        "%Y/%m/%d %H:%M:%S",
+        *slash_dash,
+        "%b %d, %Y",
+        "%d %b %Y",
+        "%B %d, %Y",
+        "%d %B %Y",
+    ]
+    best_fmt: str | None = None
+    best_ratio = 0.0
+    for fmt in candidates:
+        parsed = pd.to_datetime(sample, format=fmt, errors="coerce")
+        ratio = float(parsed.notna().sum()) / len(sample)
+        if ratio == 1.0:
+            return fmt
+        if ratio > best_ratio:
+            best_ratio, best_fmt = ratio, fmt
+    return best_fmt if best_ratio >= 0.5 else None
+
+
 def fit_step(df: pd.DataFrame, step, y: pd.Series | None = None) -> StepState:
     """Learn parameters from training data. Returns state for :func:`transform_step`."""
     state: StepState = {}
@@ -469,16 +507,30 @@ def fit_step(df: pd.DataFrame, step, y: pd.Series | None = None) -> StepState:
         _require_columns(df, step.columns, step)
         resolved: dict[str, str | None] = {}
         for col in step.columns:
-            _, pattern, _ratio = coerce_numeric_series(
+            parsed, pattern, _ratio = coerce_numeric_series(
                 df[col], step.strip_pattern, step.min_success_ratio
             )
+            if step.errors == "raise":
+                if not pd.api.types.is_numeric_dtype(df[col]) and pattern is None and df[col].notna().any():
+                    raise OpExecutionError(
+                        step.id, step.op, f"column '{col}' could not be coerced to numeric"
+                    )
+                if (parsed.isna() & df[col].notna()).any():
+                    raise OpExecutionError(
+                        step.id, step.op, f"column '{col}' contains unparseable numeric values"
+                    )
             resolved[col] = pattern.value if pattern else None
         state["patterns"] = resolved
         return state
 
     if isinstance(step, CoerceDatetimeStep):
         _require_columns(df, step.columns, step)
-        state["format"] = step.format
+        formats: dict[str, str | None] = {}
+        for col in step.columns:
+            formats[col] = step.format if step.format is not None else _infer_datetime_format(
+                df[col], dayfirst=step.dayfirst
+            )
+        state["formats"] = formats
         return state
 
     if isinstance(step, ImputeStep):
@@ -603,25 +655,39 @@ def transform_step(df: pd.DataFrame, step, state: StepState | None = None) -> pd
         for col in step.columns:
             if col not in out.columns:
                 continue
+            orig = out[col]
             pinned = patterns.get(col)
             if pinned is None:
                 # Either already numeric, or nothing cleared the threshold at
                 # fit time. Fall back to a plain parse; never re-detect.
-                if not pd.api.types.is_numeric_dtype(out[col]):
-                    parsed = _p_plain(out[col])
-                    if _success_ratio(out[col], parsed) >= step.min_success_ratio:
+                if not pd.api.types.is_numeric_dtype(orig):
+                    parsed = _p_plain(orig)
+                    if step.errors == "raise" and (parsed.isna() & orig.notna()).any():
+                        raise OpExecutionError(
+                            step.id, step.op, f"column '{col}' contains unparseable numeric values"
+                        )
+                    if _success_ratio(orig, parsed) >= step.min_success_ratio:
                         out[col] = parsed
                 continue
-            out[col] = _PATTERN_FNS[StripPattern(pinned)](out[col])
+            parsed = _PATTERN_FNS[StripPattern(pinned)](orig)
+            if step.errors == "raise" and (parsed.isna() & orig.notna()).any():
+                raise OpExecutionError(
+                    step.id, step.op, f"column '{col}' contains unparseable numeric values"
+                )
+            out[col] = parsed
         return out
 
     if isinstance(step, CoerceDatetimeStep):
-        fmt = state.get("format", step.format)
+        formats = state.get("formats", {})
         for col in step.columns:
             if col in out.columns:
-                out[col] = pd.to_datetime(
-                    out[col], format=fmt, dayfirst=step.dayfirst, errors="coerce"
-                )
+                fmt = formats.get(col, step.format)
+                if fmt is not None:
+                    out[col] = pd.to_datetime(out[col], format=fmt, errors="coerce")
+                else:
+                    out[col] = pd.to_datetime(
+                        out[col], dayfirst=step.dayfirst, errors="coerce"
+                    )
         return out
 
     if isinstance(step, ImputeStep):
