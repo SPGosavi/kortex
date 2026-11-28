@@ -109,3 +109,37 @@ def test_regression_and_time_budget():
     assert "rmse" in result.candidates[0].metrics
     assert "mae" in result.candidates[0].metrics
     assert "residuals" in result.candidates[0].metrics
+
+
+def test_rows_with_missing_target_are_dropped():
+    """Regression for laptop_prices.csv: 2 empty prices made every model fail."""
+    rng = np.random.default_rng(1)
+    x = rng.normal(size=40)
+    y = 3 * x + rng.normal(scale=0.1, size=40)
+    y[[3, 17]] = np.nan
+    df = pd.DataFrame({"x": x, "y": y})
+
+    engine = AutoMLEngine(target_column="y", problem_type="regression", cv_folds=3)
+    result = engine.train(df)
+
+    assert engine.dropped_target_rows == 2
+    assert len(engine.train_X) == 38
+    assert all(c.status == "done" for c in result.candidates)
+
+    labels = pd.DataFrame({"x": x, "label": ["a", "b"] * 19 + [None, None]})
+    clf = AutoMLEngine(target_column="label", cv_folds=3)
+    clf_result = clf.train(labels)
+    assert clf.dropped_target_rows == 2
+    assert clf_result.class_labels == ["a", "b"]  # no bogus "None"/"nan" class
+
+
+def test_currency_string_target_is_coerced_for_regression():
+    rng = np.random.default_rng(2)
+    x = rng.uniform(1, 10, size=30)
+    df = pd.DataFrame({"x": x, "price": [f"${v * 1000:,.2f}" for v in x]})
+
+    engine = AutoMLEngine(target_column="price", problem_type="regression", cv_folds=3)
+    result = engine.train(df)
+
+    assert engine.dropped_target_rows == 0
+    assert any(c.status == "done" and c.primary_score > 0.9 for c in result.candidates)
