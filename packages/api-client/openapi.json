@@ -1,0 +1,2504 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kortex ML Service",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profile": {
+      "post": {
+        "summary": "Profile Upload",
+        "operationId": "profile_upload_profile_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_profile_upload_profile_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipe/validate": {
+      "post": {
+        "summary": "Validate Recipe",
+        "operationId": "validate_recipe_recipe_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRecipeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationIssue"
+                  },
+                  "type": "array",
+                  "title": "Response Validate Recipe Recipe Validate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipe/apply": {
+      "post": {
+        "summary": "Apply Recipe Preview",
+        "operationId": "apply_recipe_preview_recipe_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRecipeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Apply Recipe Preview Recipe Apply Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train": {
+      "post": {
+        "summary": "Train Json",
+        "operationId": "train_json_train_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainJsonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Train Json Train Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/export": {
+      "post": {
+        "summary": "Export Bundle",
+        "operationId": "export_bundle_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Export Bundle Export Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AggregateByExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "aggregate_by",
+            "title": "Kind",
+            "default": "aggregate_by"
+          },
+          "value_column": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Value Column"
+          },
+          "group_by": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Group By"
+          },
+          "fn": {
+            "$ref": "#/components/schemas/AggregateFn",
+            "default": "mean"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value_column",
+          "group_by"
+        ],
+        "title": "AggregateByExpr",
+        "description": "Group-wise aggregate broadcast back to each row.\n\n``mean(price) by category`` -> \"the average price in this row's category\".\n\nSTATEFUL and leak-prone: the mapping is learned from training rows and must\nbe fit inside the CV fold. Unseen groups at inference fall back to the\nglobal aggregate."
+      },
+      "AggregateFn": {
+        "type": "string",
+        "enum": [
+          "mean",
+          "median",
+          "sum",
+          "count",
+          "min",
+          "max",
+          "std"
+        ],
+        "title": "AggregateFn"
+      },
+      "ApplyRecipeRequest": {
+        "properties": {
+          "recipe": {
+            "$ref": "#/components/schemas/Recipe"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recipe",
+          "rows"
+        ],
+        "title": "ApplyRecipeRequest"
+      },
+      "ArithmeticExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "arithmetic",
+            "title": "Kind",
+            "default": "arithmetic"
+          },
+          "op": {
+            "$ref": "#/components/schemas/ArithmeticOp"
+          },
+          "left": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ColumnExpr"
+              },
+              {
+                "$ref": "#/components/schemas/LiteralExpr"
+              },
+              {
+                "$ref": "#/components/schemas/ArithmeticExpr"
+              },
+              {
+                "$ref": "#/components/schemas/MathExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DatePartExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DateDiffExpr"
+              },
+              {
+                "$ref": "#/components/schemas/StringLengthExpr"
+              },
+              {
+                "$ref": "#/components/schemas/BinningExpr"
+              },
+              {
+                "$ref": "#/components/schemas/AggregateByExpr"
+              }
+            ],
+            "title": "Left",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "aggregate_by": "#/components/schemas/AggregateByExpr",
+                "arithmetic": "#/components/schemas/ArithmeticExpr",
+                "binning": "#/components/schemas/BinningExpr",
+                "column": "#/components/schemas/ColumnExpr",
+                "date_diff": "#/components/schemas/DateDiffExpr",
+                "date_part": "#/components/schemas/DatePartExpr",
+                "literal": "#/components/schemas/LiteralExpr",
+                "math": "#/components/schemas/MathExpr",
+                "string_length": "#/components/schemas/StringLengthExpr"
+              }
+            }
+          },
+          "right": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ColumnExpr"
+              },
+              {
+                "$ref": "#/components/schemas/LiteralExpr"
+              },
+              {
+                "$ref": "#/components/schemas/ArithmeticExpr"
+              },
+              {
+                "$ref": "#/components/schemas/MathExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DatePartExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DateDiffExpr"
+              },
+              {
+                "$ref": "#/components/schemas/StringLengthExpr"
+              },
+              {
+                "$ref": "#/components/schemas/BinningExpr"
+              },
+              {
+                "$ref": "#/components/schemas/AggregateByExpr"
+              }
+            ],
+            "title": "Right",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "aggregate_by": "#/components/schemas/AggregateByExpr",
+                "arithmetic": "#/components/schemas/ArithmeticExpr",
+                "binning": "#/components/schemas/BinningExpr",
+                "column": "#/components/schemas/ColumnExpr",
+                "date_diff": "#/components/schemas/DateDiffExpr",
+                "date_part": "#/components/schemas/DatePartExpr",
+                "literal": "#/components/schemas/LiteralExpr",
+                "math": "#/components/schemas/MathExpr",
+                "string_length": "#/components/schemas/StringLengthExpr"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "left",
+          "right"
+        ],
+        "title": "ArithmeticExpr",
+        "description": "Binary arithmetic. ``revenue / users`` -> revenue-per-user."
+      },
+      "ArithmeticOp": {
+        "type": "string",
+        "enum": [
+          "add",
+          "subtract",
+          "multiply",
+          "divide"
+        ],
+        "title": "ArithmeticOp"
+      },
+      "BinningExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "binning",
+            "title": "Kind",
+            "default": "binning"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Column"
+          },
+          "edges": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edges",
+            "description": "Explicit cut points. Mutually exclusive with `quantiles`."
+          },
+          "quantiles": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantiles",
+            "description": "Number of equal-frequency bins."
+          },
+          "labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "column"
+        ],
+        "title": "BinningExpr",
+        "description": "Discretise a numeric column."
+      },
+      "Body_profile_upload_profile_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "target_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Column"
+          },
+          "sheet_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_profile_upload_profile_post"
+      },
+      "ClipOutliersStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "clip_outliers",
+            "title": "Op",
+            "default": "clip_outliers"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "method": {
+            "$ref": "#/components/schemas/OutlierMethod",
+            "default": "iqr"
+          },
+          "factor": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Factor",
+            "description": "IQR multiplier / z-score threshold.",
+            "default": 1.5
+          },
+          "lower_quantile": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.0,
+            "title": "Lower Quantile",
+            "default": 0.01
+          },
+          "upper_quantile": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Upper Quantile",
+            "default": 0.99
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "ClipOutliersStep",
+        "description": "Winsorise rather than drop.\n\nClipping is a TRANSFORM, not a RESHAPE, precisely because it must also\napply at inference \u2014 otherwise an extreme input at serve time lands far\noutside the range the model ever saw during training."
+      },
+      "CoerceDatetimeStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "coerce_datetime",
+            "title": "Op",
+            "default": "coerce_datetime"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format",
+            "description": "strptime format. None infers."
+          },
+          "dayfirst": {
+            "type": "boolean",
+            "title": "Dayfirst",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "CoerceDatetimeStep",
+        "description": "Parse strings into datetimes.\n\nStateful when ``format`` is None: the inferred format is pinned at fit time\nfor the same reason :class:`CoerceNumericStep` pins its strip pattern.\nPandas infers per-call, so an ambiguous value like ``\"03/04/2024\"`` could\nbe read as March 4th during training and April 3rd at inference."
+      },
+      "CoerceNumericStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "coerce_numeric",
+            "title": "Op",
+            "default": "coerce_numeric"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "strip_pattern": {
+            "$ref": "#/components/schemas/StripPattern",
+            "default": "auto"
+          },
+          "min_success_ratio": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Success Ratio",
+            "description": "Abort the coercion if fewer than this fraction of non-null values parse cleanly. Guards against mangling a genuinely categorical column into mostly-NaN. Default carried over from the legacy heuristic, which chose it empirically.",
+            "default": 0.4
+          },
+          "errors": {
+            "type": "string",
+            "enum": [
+              "coerce",
+              "raise"
+            ],
+            "title": "Errors",
+            "default": "coerce"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "CoerceNumericStep",
+        "description": "Parse a messy string column into numbers.\n\nHandles the real-world cases the legacy heuristic was built for:\n``\"$1,200\"``, ``\"16GB\"``, ``\"45%\"``, ``\"1.2M\"``.\n\nStateful when ``strip_pattern`` is AUTO. The winning pattern is resolved\nonce at fit time against the full training column and then **pinned**.\nRe-detecting at inference would be a correctness bug: a single-row\nprediction request carries nowhere near enough evidence to pick a pattern,\nso AUTO could resolve differently at serve time than it did at train time\nand silently feed the model values on a different scale."
+      },
+      "ColumnExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "column",
+            "title": "Kind",
+            "default": "column"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ColumnExpr",
+        "description": "Reference an existing column."
+      },
+      "ColumnProfile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dtype": {
+            "type": "string",
+            "title": "Dtype"
+          },
+          "semantic_type": {
+            "type": "string",
+            "enum": [
+              "id",
+              "categorical",
+              "numeric",
+              "datetime",
+              "text",
+              "currency",
+              "boolean"
+            ],
+            "title": "Semantic Type"
+          },
+          "null_count": {
+            "type": "integer",
+            "title": "Null Count"
+          },
+          "null_pct": {
+            "type": "number",
+            "title": "Null Pct"
+          },
+          "unique_count": {
+            "type": "integer",
+            "title": "Unique Count"
+          },
+          "unique_pct": {
+            "type": "number",
+            "title": "Unique Pct"
+          },
+          "sample_values": {
+            "items": {},
+            "type": "array",
+            "title": "Sample Values"
+          },
+          "numeric_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NumericSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_values": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCount"
+            },
+            "type": "array",
+            "title": "Top Values",
+            "default": []
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "dtype",
+          "semantic_type",
+          "null_count",
+          "null_pct",
+          "unique_count",
+          "unique_pct",
+          "sample_values"
+        ],
+        "title": "ColumnProfile"
+      },
+      "ComparisonOp": {
+        "type": "string",
+        "enum": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "not_in",
+          "is_null",
+          "not_null"
+        ],
+        "title": "ComparisonOp"
+      },
+      "DatasetProfile": {
+        "properties": {
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "column_count": {
+            "type": "integer",
+            "title": "Column Count"
+          },
+          "duplicate_rows": {
+            "type": "integer",
+            "title": "Duplicate Rows"
+          },
+          "memory_bytes": {
+            "type": "integer",
+            "title": "Memory Bytes"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnProfile"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "target_suggestions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Target Suggestions",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_count",
+          "column_count",
+          "duplicate_rows",
+          "memory_bytes",
+          "columns"
+        ],
+        "title": "DatasetProfile"
+      },
+      "DateDiffExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "date_diff",
+            "title": "Kind",
+            "default": "date_diff"
+          },
+          "start": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/TimeUnit",
+            "default": "days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start"
+        ],
+        "title": "DateDiffExpr",
+        "description": "Elapsed time between two dates, or between a date and ``now``.\n\n``end=None`` means \"now\", which makes the feature **non-reproducible** \u2014\nthe value depends on when it was computed. The compiler pins a reference\ntimestamp at fit time and reuses it at inference."
+      },
+      "DatePart": {
+        "type": "string",
+        "enum": [
+          "year",
+          "month",
+          "day",
+          "hour",
+          "day_of_week",
+          "day_of_year",
+          "quarter",
+          "week_of_year",
+          "is_weekend"
+        ],
+        "title": "DatePart"
+      },
+      "DatePartExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "date_part",
+            "title": "Kind",
+            "default": "date_part"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Column"
+          },
+          "part": {
+            "$ref": "#/components/schemas/DatePart"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "column",
+          "part"
+        ],
+        "title": "DatePartExpr",
+        "description": "Extract a calendar component. The single highest-yield cheap feature."
+      },
+      "DeriveStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "derive",
+            "title": "Op",
+            "default": "derive"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Name of the new column."
+          },
+          "expr": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ColumnExpr"
+              },
+              {
+                "$ref": "#/components/schemas/LiteralExpr"
+              },
+              {
+                "$ref": "#/components/schemas/ArithmeticExpr"
+              },
+              {
+                "$ref": "#/components/schemas/MathExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DatePartExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DateDiffExpr"
+              },
+              {
+                "$ref": "#/components/schemas/StringLengthExpr"
+              },
+              {
+                "$ref": "#/components/schemas/BinningExpr"
+              },
+              {
+                "$ref": "#/components/schemas/AggregateByExpr"
+              }
+            ],
+            "title": "Expr",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "aggregate_by": "#/components/schemas/AggregateByExpr",
+                "arithmetic": "#/components/schemas/ArithmeticExpr",
+                "binning": "#/components/schemas/BinningExpr",
+                "column": "#/components/schemas/ColumnExpr",
+                "date_diff": "#/components/schemas/DateDiffExpr",
+                "date_part": "#/components/schemas/DatePartExpr",
+                "literal": "#/components/schemas/LiteralExpr",
+                "math": "#/components/schemas/MathExpr",
+                "string_length": "#/components/schemas/StringLengthExpr"
+              }
+            }
+          },
+          "drop_inputs": {
+            "type": "boolean",
+            "title": "Drop Inputs",
+            "description": "Remove the source columns after deriving.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "expr"
+        ],
+        "title": "DeriveStep",
+        "description": "Create a new column from a typed expression tree. The Phase 7 surface."
+      },
+      "DropColumnsStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "drop_columns",
+            "title": "Op",
+            "default": "drop_columns"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "DropColumnsStep"
+      },
+      "DropDuplicatesStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "drop_duplicates",
+            "title": "Op",
+            "default": "drop_duplicates"
+          },
+          "subset": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subset"
+          },
+          "keep": {
+            "type": "string",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "title": "Keep",
+            "default": "first"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DropDuplicatesStep"
+      },
+      "DropRowsNaStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "drop_rows_na",
+            "title": "Op",
+            "default": "drop_rows_na"
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns",
+            "description": "None means consider all columns."
+          },
+          "how": {
+            "type": "string",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "title": "How",
+            "default": "any"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DropRowsNaStep",
+        "description": "Drop rows with nulls in the given columns."
+      },
+      "EncodeMethod": {
+        "type": "string",
+        "enum": [
+          "onehot",
+          "ordinal",
+          "frequency",
+          "target"
+        ],
+        "title": "EncodeMethod"
+      },
+      "EncodeStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "encode",
+            "title": "Op",
+            "default": "encode"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "method": {
+            "$ref": "#/components/schemas/EncodeMethod",
+            "default": "onehot"
+          },
+          "ordered_categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Categories",
+            "description": "Required for method='ordinal'; defines the ordering."
+          },
+          "max_categories": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Categories",
+            "description": "Cap one-hot width; rarer levels collapse into `__other__`."
+          },
+          "handle_unknown": {
+            "type": "string",
+            "enum": [
+              "ignore",
+              "error"
+            ],
+            "title": "Handle Unknown",
+            "description": "Default 'ignore' so an unseen category at inference degrades gracefully rather than 500-ing a prediction request.",
+            "default": "ignore"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "EncodeStep",
+        "description": "Categorical -> numeric, for every method except TARGET.\n\nTarget encoding is deliberately a separate op (:class:`TargetEncodeStep`)\nbecause it has leakage semantics the others do not, and collapsing them\ninto one op invites configuring it carelessly."
+      },
+      "ExportRequest": {
+        "properties": {
+          "recipe": {
+            "$ref": "#/components/schemas/Recipe"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "target_column": {
+            "type": "string",
+            "title": "Target Column"
+          },
+          "feature_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Feature Names"
+          },
+          "problem_type": {
+            "type": "string",
+            "enum": [
+              "classification",
+              "regression"
+            ],
+            "title": "Problem Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recipe",
+          "model_name",
+          "target_column",
+          "feature_names",
+          "problem_type"
+        ],
+        "title": "ExportRequest"
+      },
+      "FilterRowsStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "filter_rows",
+            "title": "Op",
+            "default": "filter_rows"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Column"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/ComparisonOp"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "negate": {
+            "type": "boolean",
+            "title": "Negate",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "column",
+          "comparison"
+        ],
+        "title": "FilterRowsStep",
+        "description": "Keep rows matching a condition.\n\nNote the absence of a query string. ``df.query(\"...\")`` would be an\ninjection surface; this is a typed predicate instead."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ImputeStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "impute",
+            "title": "Op",
+            "default": "impute"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/ImputeStrategy"
+          },
+          "fill_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Value",
+            "description": "Required when strategy='constant'."
+          },
+          "add_indicator": {
+            "type": "boolean",
+            "title": "Add Indicator",
+            "description": "Emit a companion `<col>_was_missing` flag. Missingness is often itself predictive; this makes that signal available instead of destroying it.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns",
+          "strategy"
+        ],
+        "title": "ImputeStep"
+      },
+      "ImputeStrategy": {
+        "type": "string",
+        "enum": [
+          "mean",
+          "median",
+          "most_frequent",
+          "constant",
+          "ffill",
+          "bfill"
+        ],
+        "title": "ImputeStrategy"
+      },
+      "LeakageWarning": {
+        "properties": {
+          "column": {
+            "type": "string",
+            "title": "Column"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "identifier",
+              "perfect_predictor",
+              "target_duplicate",
+              "constant"
+            ],
+            "title": "Kind"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "recommended_action": {
+            "type": "string",
+            "title": "Recommended Action",
+            "default": "drop_columns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column",
+          "kind",
+          "severity",
+          "message"
+        ],
+        "title": "LeakageWarning"
+      },
+      "LiteralExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "literal",
+            "title": "Kind",
+            "default": "literal"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "LiteralExpr",
+        "description": "A constant."
+      },
+      "MathExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "math",
+            "title": "Kind",
+            "default": "math"
+          },
+          "fn": {
+            "$ref": "#/components/schemas/MathFn"
+          },
+          "operand": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ColumnExpr"
+              },
+              {
+                "$ref": "#/components/schemas/LiteralExpr"
+              },
+              {
+                "$ref": "#/components/schemas/ArithmeticExpr"
+              },
+              {
+                "$ref": "#/components/schemas/MathExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DatePartExpr"
+              },
+              {
+                "$ref": "#/components/schemas/DateDiffExpr"
+              },
+              {
+                "$ref": "#/components/schemas/StringLengthExpr"
+              },
+              {
+                "$ref": "#/components/schemas/BinningExpr"
+              },
+              {
+                "$ref": "#/components/schemas/AggregateByExpr"
+              }
+            ],
+            "title": "Operand",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "aggregate_by": "#/components/schemas/AggregateByExpr",
+                "arithmetic": "#/components/schemas/ArithmeticExpr",
+                "binning": "#/components/schemas/BinningExpr",
+                "column": "#/components/schemas/ColumnExpr",
+                "date_diff": "#/components/schemas/DateDiffExpr",
+                "date_part": "#/components/schemas/DatePartExpr",
+                "literal": "#/components/schemas/LiteralExpr",
+                "math": "#/components/schemas/MathExpr",
+                "string_length": "#/components/schemas/StringLengthExpr"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "fn",
+          "operand"
+        ],
+        "title": "MathExpr",
+        "description": "Unary math. Useful for de-skewing heavy-tailed numerics."
+      },
+      "MathFn": {
+        "type": "string",
+        "enum": [
+          "log",
+          "sqrt",
+          "square",
+          "abs",
+          "reciprocal"
+        ],
+        "title": "MathFn"
+      },
+      "NumericSummary": {
+        "properties": {
+          "min": {
+            "type": "number",
+            "title": "Min"
+          },
+          "max": {
+            "type": "number",
+            "title": "Max"
+          },
+          "mean": {
+            "type": "number",
+            "title": "Mean"
+          },
+          "median": {
+            "type": "number",
+            "title": "Median"
+          },
+          "std": {
+            "type": "number",
+            "title": "Std"
+          },
+          "q25": {
+            "type": "number",
+            "title": "Q25"
+          },
+          "q75": {
+            "type": "number",
+            "title": "Q75"
+          },
+          "histogram_edges": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Histogram Edges"
+          },
+          "histogram_counts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Histogram Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min",
+          "max",
+          "mean",
+          "median",
+          "std",
+          "q25",
+          "q75",
+          "histogram_edges",
+          "histogram_counts"
+        ],
+        "title": "NumericSummary"
+      },
+      "OutlierMethod": {
+        "type": "string",
+        "enum": [
+          "iqr",
+          "zscore",
+          "quantile"
+        ],
+        "title": "OutlierMethod"
+      },
+      "ProfileResponse": {
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/DatasetProfile"
+          },
+          "leakage_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LeakageWarning"
+            },
+            "type": "array",
+            "title": "Leakage Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile",
+          "leakage_warnings"
+        ],
+        "title": "ProfileResponse"
+      },
+      "Recipe": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "steps": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DropRowsNaStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DropDuplicatesStep"
+                },
+                {
+                  "$ref": "#/components/schemas/FilterRowsStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DropColumnsStep"
+                },
+                {
+                  "$ref": "#/components/schemas/RenameStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CoerceNumericStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CoerceDatetimeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/ImputeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/EncodeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/TargetEncodeStep"
+                },
+                {
+                  "$ref": "#/components/schemas/ScaleStep"
+                },
+                {
+                  "$ref": "#/components/schemas/ClipOutliersStep"
+                },
+                {
+                  "$ref": "#/components/schemas/DeriveStep"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "clip_outliers": "#/components/schemas/ClipOutliersStep",
+                  "coerce_datetime": "#/components/schemas/CoerceDatetimeStep",
+                  "coerce_numeric": "#/components/schemas/CoerceNumericStep",
+                  "derive": "#/components/schemas/DeriveStep",
+                  "drop_columns": "#/components/schemas/DropColumnsStep",
+                  "drop_duplicates": "#/components/schemas/DropDuplicatesStep",
+                  "drop_rows_na": "#/components/schemas/DropRowsNaStep",
+                  "encode": "#/components/schemas/EncodeStep",
+                  "filter_rows": "#/components/schemas/FilterRowsStep",
+                  "impute": "#/components/schemas/ImputeStep",
+                  "rename": "#/components/schemas/RenameStep",
+                  "scale": "#/components/schemas/ScaleStep",
+                  "target_encode": "#/components/schemas/TargetEncodeStep"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Recipe",
+        "description": "An ordered, replayable list of cleaning + feature steps.\n\nStored as JSON on ``Dataset.recipe``. Typically 1-3 KB \u2014 compare with the\nlegacy approach of serialising the whole DataFrame into a ``TextField``,\nwhich is why the old SQLite file reached 39 MB holding 92 rows."
+      },
+      "RenameStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "rename",
+            "title": "Op",
+            "default": "rename"
+          },
+          "mapping": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "propertyNames": {
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "object",
+            "minProperties": 1,
+            "title": "Mapping"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "mapping"
+        ],
+        "title": "RenameStep"
+      },
+      "ScaleMethod": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "minmax",
+          "robust",
+          "maxabs"
+        ],
+        "title": "ScaleMethod"
+      },
+      "ScaleStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "scale",
+            "title": "Op",
+            "default": "scale"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "method": {
+            "$ref": "#/components/schemas/ScaleMethod",
+            "default": "standard"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "ScaleStep"
+      },
+      "StepSource": {
+        "type": "string",
+        "enum": [
+          "user",
+          "ai",
+          "auto"
+        ],
+        "title": "StepSource",
+        "description": "Provenance. Drives UI treatment and the ``AiInteraction.accepted`` metric."
+      },
+      "StringLengthExpr": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "string_length",
+            "title": "Kind",
+            "default": "string_length"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Column"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "column"
+        ],
+        "title": "StringLengthExpr"
+      },
+      "StripPattern": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "currency",
+          "percent",
+          "thousands_sep",
+          "unit_suffix",
+          "magnitude"
+        ],
+        "title": "StripPattern",
+        "description": "Coercion hints ported from the legacy adaptive heuristic.\n\nThe original implementation compared ``pd.to_numeric`` against a\nregex-stripped variant and kept whichever produced more valid values, only\ncommitting if the success ratio cleared 0.4. That logic was genuinely good\nand is preserved in ``core/coercion.py``; these enum members let a recipe\npin down the interpretation explicitly once detected."
+      },
+      "TargetEncodeStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,64}$",
+            "title": "Id",
+            "description": "Stable identifier. Enables UI reorder/undo and diffing."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Soft-disable without losing configuration.",
+            "default": true
+          },
+          "source": {
+            "$ref": "#/components/schemas/StepSource",
+            "default": "user"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Human-readable justification, shown verbatim in the UI. REQUIRED when source is 'ai' \u2014 an AI suggestion the user cannot evaluate is not a suggestion, it is an instruction."
+          },
+          "op": {
+            "type": "string",
+            "const": "target_encode",
+            "title": "Op",
+            "default": "target_encode"
+          },
+          "columns": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Columns"
+          },
+          "smoothing": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Smoothing",
+            "description": "Blend weight toward the global mean. Higher values shrink rare categories harder, which is what stops a category with 2 rows from memorising its own target.",
+            "default": 10.0
+          },
+          "cv_folds": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 2.0,
+            "title": "Cv Folds",
+            "description": "Folds used for out-of-fold mean computation.",
+            "default": 5
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "columns"
+        ],
+        "title": "TargetEncodeStep",
+        "description": "Replace each category with a smoothed mean of the target.\n\nSeparated from :class:`EncodeStep` because it is the single easiest way to\nleak. The compiler must fit this **inside** each CV fold using out-of-fold\nmeans. Fitting on the full training set produces a model that looks\nexcellent in validation and fails in production."
+      },
+      "TimeUnit": {
+        "type": "string",
+        "enum": [
+          "seconds",
+          "minutes",
+          "hours",
+          "days",
+          "weeks",
+          "months",
+          "years"
+        ],
+        "title": "TimeUnit"
+      },
+      "TrainJsonRequest": {
+        "properties": {
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "target_column": {
+            "type": "string",
+            "title": "Target Column"
+          },
+          "problem_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "classification",
+                  "regression"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem Type"
+          },
+          "primary_metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Metric"
+          },
+          "recipe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recipe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cv_folds": {
+            "type": "integer",
+            "title": "Cv Folds",
+            "default": 5
+          },
+          "time_budget_sec": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Budget Sec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "target_column"
+        ],
+        "title": "TrainJsonRequest"
+      },
+      "ValidateRecipeRequest": {
+        "properties": {
+          "recipe": {
+            "$ref": "#/components/schemas/Recipe"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "target_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Column"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recipe",
+          "columns"
+        ],
+        "title": "ValidateRecipeRequest"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ValidationIssue": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "title": "Severity"
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "severity",
+          "step_id",
+          "message"
+        ],
+        "title": "ValidationIssue",
+        "description": "One problem found by :meth:`Recipe.validate_against_dataset`.\n\nReturned as data rather than raised, so the UI can render per-step markers\nand the LLM can be handed the issues for a repair round-trip."
+      },
+      "ValueCount": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "pct": {
+            "type": "number",
+            "title": "Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "count",
+          "pct"
+        ],
+        "title": "ValueCount"
+      }
+    }
+  }
+}
