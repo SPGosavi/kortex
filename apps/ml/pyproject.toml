@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Kortex ML core — declarative recipes, AutoML engine, and FastAPI service."
 requires-python = ">=3.11"
 dependencies = [
+    "bullmq>=3.7.0",
     "fastapi>=0.115",
     "lightgbm>=4.0",
     "numpy>=2.0",
@@ -12,7 +13,6 @@ dependencies = [
     "pydantic>=2.10",
     "python-multipart>=0.0.9",
     "redis>=5.0",
-    "rq>=1.16",
     "scikit-learn>=1.5",
     "uvicorn[standard]>=0.30",
     "xgboost>=2.0",

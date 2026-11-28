@@ -1,24 +1,19 @@
-"""RQ worker task for AutoML training with Redis pub/sub progress streaming."""
+"""AutoML training job with per-model progress streamed through a ProgressPublisher."""
 
 from __future__ import annotations
 
-import json
+from collections.abc import Callable
 from typing import Any
 
 import pandas as pd
 
 from core.automl import AutoMLEngine, ModelResult, ProblemType
 from core.recipe import Recipe
+from workers.progress import ProgressPublisher
 
 
-def _publish_event(redis_client: Any, run_id: str, event: dict[str, Any]) -> None:
-    """Publish a progress event and append it to the replay list for Last-Event-ID."""
-    payload = json.dumps(event)
-    channel = f"kortex:run:{run_id}:events"
-    history_key = f"kortex:run:{run_id}:history"
-    redis_client.rpush(history_key, payload)
-    redis_client.expire(history_key, 86400)
-    redis_client.publish(channel, payload)
+class RunCancelled(Exception):
+    """Raised from the progress callback to stop training between models."""
 
 
 def run_training_job(
@@ -26,24 +21,28 @@ def run_training_job(
     run_id: str,
     df: pd.DataFrame,
     target_column: str,
-    redis_client: Any,
+    publisher: ProgressPublisher,
     problem_type: ProblemType | None = None,
     primary_metric: str | None = None,
     recipe_dict: dict[str, Any] | None = None,
     cv_folds: int = 5,
     time_budget_sec: float | None = None,
+    should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Execute AutoMLEngine and stream per-model leaderboard updates to Redis."""
+    """Execute AutoMLEngine and publish per-model leaderboard updates.
+
+    Blocking and CPU-bound: queue workers must call this via ``asyncio.to_thread``
+    (or a process pool) so BullMQ can keep renewing the job lock.
+    """
     recipe = Recipe.model_validate(recipe_dict) if recipe_dict else None
 
-    _publish_event(redis_client, run_id, {"type": "started", "run_id": run_id})
+    publisher.publish(run_id, {"type": "run.started", "run_id": run_id})
 
     def _on_model(res: ModelResult) -> None:
-        _publish_event(
-            redis_client,
+        publisher.publish(
             run_id,
             {
-                "type": "model_complete",
+                "type": "run.model_complete",
                 "run_id": run_id,
                 "name": res.name,
                 "status": res.status,
@@ -53,6 +52,8 @@ def run_training_job(
                 "error": res.error,
             },
         )
+        if should_cancel is not None and should_cancel():
+            raise RunCancelled(run_id)
 
     try:
         engine = AutoMLEngine(
@@ -65,20 +66,21 @@ def run_training_job(
             on_model_complete=_on_model,
         )
         result = engine.train(df)
-        summary = {
-            "type": "completed",
-            "run_id": run_id,
-            "problem_type": result.problem_type,
-            "primary_metric": result.primary_metric,
-            "recommended_model": result.recommended_model,
-            "leaderboard": result.leaderboard,
-        }
-        _publish_event(redis_client, run_id, summary)
+    except RunCancelled:
+        summary = {"type": "run.cancelled", "run_id": run_id}
+        publisher.publish(run_id, summary)
         return summary
     except Exception as exc:
-        _publish_event(
-            redis_client,
-            run_id,
-            {"type": "failed", "run_id": run_id, "error": str(exc)},
-        )
+        publisher.publish(run_id, {"type": "run.failed", "run_id": run_id, "error": str(exc)})
         raise
+
+    summary = {
+        "type": "run.completed",
+        "run_id": run_id,
+        "problem_type": result.problem_type,
+        "primary_metric": result.primary_metric,
+        "recommended_model": result.recommended_model,
+        "leaderboard": result.leaderboard,
+    }
+    publisher.publish(run_id, summary)
+    return summary
