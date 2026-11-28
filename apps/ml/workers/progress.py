@@ -8,11 +8,32 @@ Each run has one Stream, ``kortex:run:{run_id}:events``. Every entry has a singl
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from typing import Any, Protocol
 
 STREAM_MAXLEN = 1000
 STREAM_TTL_SECONDS = 86400
+
+
+def to_jsonable(value: Any) -> Any:
+    """Replace NaN/±inf with None (recursively) and numpy scalars with Python ones.
+
+    Node's ``JSON.parse`` rejects ``NaN``/``Infinity``, and BullMQ serializes with
+    ``allow_nan=False``, so everything crossing the queue goes through this.
+    """
+    if isinstance(value, dict):
+        return {str(k): to_jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [to_jsonable(v) for v in value]
+    if hasattr(value, "item") and not isinstance(value, (str, bytes)):
+        try:
+            value = value.item()
+        except (TypeError, ValueError):
+            return value
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
 
 
 def stream_key(run_id: str) -> str:
@@ -50,7 +71,10 @@ class RedisStreamPublisher:
     def publish(self, run_id: str, event: dict[str, Any]) -> str:
         key = stream_key(run_id)
         entry_id = self._redis.xadd(
-            key, {"data": json.dumps(event)}, maxlen=self._maxlen, approximate=True
+            key,
+            {"data": json.dumps(to_jsonable(event), allow_nan=False)},
+            maxlen=self._maxlen,
+            approximate=True,
         )
         self._redis.expire(key, self._ttl)
         return entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
@@ -64,7 +88,7 @@ class InMemoryPublisher:
 
     def publish(self, run_id: str, event: dict[str, Any]) -> str:
         stream = self.events.setdefault(run_id, [])
-        stream.append(event)
+        stream.append(to_jsonable(event))
         return f"0-{len(stream)}"
 
 

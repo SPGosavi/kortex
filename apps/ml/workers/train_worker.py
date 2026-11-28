@@ -2,18 +2,47 @@
 
 from __future__ import annotations
 
+import io
 from collections.abc import Callable
 from typing import Any
 
+import joblib
 import pandas as pd
 
 from core.automl import AutoMLEngine, ModelResult, ProblemType
+from core.automl.explain import explain_model
 from core.recipe import Recipe
-from workers.progress import ProgressPublisher
+from core.storage import ObjectStore, validate_key
+from workers.progress import ProgressPublisher, to_jsonable
 
 
 class RunCancelled(Exception):
     """Raised from the progress callback to stop training between models."""
+
+
+def model_artifact_key(run_id: str, algorithm: str) -> str:
+    return validate_key(f"models/{run_id}/{algorithm}.joblib")
+
+
+def _save_artifact(store: ObjectStore, key: str, pipeline: Any) -> None:
+    buf = io.BytesIO()
+    joblib.dump(pipeline, buf)
+    store.put_bytes(key, buf.getvalue())
+
+
+def _feature_importance(engine: AutoMLEngine, model_name: str) -> list[dict[str, Any]]:
+    pipeline = engine.trained_models.get(model_name)
+    if pipeline is None or engine.last_result is None or engine.train_X is None:
+        return []
+    return [
+        fi.model_dump()
+        for fi in explain_model(
+            pipeline,
+            engine.train_X,
+            engine.train_y,
+            problem_type=engine.last_result.problem_type,
+        )
+    ]
 
 
 def run_training_job(
@@ -28,8 +57,13 @@ def run_training_job(
     cv_folds: int = 5,
     time_budget_sec: float | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    store: ObjectStore | None = None,
 ) -> dict[str, Any]:
     """Execute AutoMLEngine and publish per-model leaderboard updates.
+
+    With a ``store``, every successfully trained pipeline is saved under
+    ``models/{run_id}/{algorithm}.joblib`` and permutation importance is computed
+    for the recommended model.
 
     Blocking and CPU-bound: queue workers must call this via ``asyncio.to_thread``
     (or a process pool) so BullMQ can keep renewing the job lock.
@@ -55,17 +89,28 @@ def run_training_job(
         if should_cancel is not None and should_cancel():
             raise RunCancelled(run_id)
 
+    engine = AutoMLEngine(
+        target_column=target_column,
+        problem_type=problem_type,
+        primary_metric=primary_metric,
+        recipe=recipe,
+        cv_folds=cv_folds,
+        time_budget_sec=time_budget_sec,
+        on_model_complete=_on_model,
+    )
     try:
-        engine = AutoMLEngine(
-            target_column=target_column,
-            problem_type=problem_type,
-            primary_metric=primary_metric,
-            recipe=recipe,
-            cv_folds=cv_folds,
-            time_budget_sec=time_budget_sec,
-            on_model_complete=_on_model,
-        )
         result = engine.train(df)
+        leaderboard = result.leaderboard
+        feature_importance: list[dict[str, Any]] = []
+        if store is not None:
+            for entry in leaderboard:
+                pipeline = engine.trained_models.get(entry["name"])
+                if entry["status"] == "done" and pipeline is not None:
+                    key = model_artifact_key(run_id, entry["name"])
+                    _save_artifact(store, key, pipeline)
+                    entry["artifact_key"] = key
+            if result.recommended_model:
+                feature_importance = _feature_importance(engine, result.recommended_model)
     except RunCancelled:
         summary = {"type": "run.cancelled", "run_id": run_id}
         publisher.publish(run_id, summary)
@@ -74,13 +119,18 @@ def run_training_job(
         publisher.publish(run_id, {"type": "run.failed", "run_id": run_id, "error": str(exc)})
         raise
 
-    summary = {
-        "type": "run.completed",
-        "run_id": run_id,
-        "problem_type": result.problem_type,
-        "primary_metric": result.primary_metric,
-        "recommended_model": result.recommended_model,
-        "leaderboard": result.leaderboard,
-    }
+    summary = to_jsonable(
+        {
+            "type": "run.completed",
+            "run_id": run_id,
+            "problem_type": result.problem_type,
+            "primary_metric": result.primary_metric,
+            "recommended_model": result.recommended_model,
+            "feature_names": result.feature_names,
+            "class_labels": result.class_labels,
+            "leaderboard": leaderboard,
+            "feature_importance": feature_importance,
+        }
+    )
     publisher.publish(run_id, summary)
     return summary

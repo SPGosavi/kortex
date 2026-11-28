@@ -33,6 +33,12 @@ enum RunStatus {
   CANCELLED
 }
 
+enum DataSourceStatus {
+  PROFILING
+  READY
+  FAILED
+}
+
 model User {
   id           String          @id @default(cuid())
   email        String          @unique
@@ -59,20 +65,27 @@ model Project {
 }
 
 model DataSource {
-  id            String     @id @default(cuid())
-  projectId     String
-  kind          SourceKind
-  storageKey    String?
-  connectionRef String?
-  rowCount      Int
-  columnCount   Int
-  sizeBytes     BigInt
-  profile       Json
-  createdAt     DateTime   @default(now())
-  project       Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  datasets      Dataset[]
+  id              String           @id @default(cuid())
+  projectId       String
+  kind            SourceKind
+  status          DataSourceStatus @default(PROFILING)
+  filename        String?
+  sheetName       String?
+  storageKey      String?
+  connectionRef   String?
+  rowCount        Int?
+  columnCount     Int?
+  sizeBytes       BigInt
+  profile         Json?
+  leakageWarnings Json?
+  error           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @default(now()) @updatedAt
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  datasets        Dataset[]
 
   @@index([projectId])
+  @@index([status])
 }
 
 model Dataset {
@@ -91,39 +104,54 @@ model Dataset {
 }
 
 model TrainingRun {
-  id            String           @id @default(cuid())
-  projectId     String
-  datasetId     String
-  targetColumn  String
-  problemType   ProblemType
-  primaryMetric String
-  status        RunStatus        @default(QUEUED)
-  timeBudgetSec Int              @default(60)
-  progress      Json             @default("{}")
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
-  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  dataset       Dataset          @relation(fields: [datasetId], references: [id], onDelete: Cascade)
-  candidates    ModelCandidate[]
+  id                String           @id @default(cuid())
+  projectId         String
+  datasetId         String
+  targetColumn      String
+  problemType       ProblemType?
+  primaryMetric     String?
+  status            RunStatus        @default(QUEUED)
+  cvFolds           Int              @default(5)
+  timeBudgetSec     Int              @default(60)
+  progress          Json             @default("{}")
+  recommendedModel  String?
+  featureNames      Json?
+  classLabels       Json?
+  featureImportance Json?
+  error             String?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset           Dataset          @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  candidates        ModelCandidate[]
 
   @@index([projectId])
   @@index([datasetId])
+  @@index([status])
 }
 
 model ModelCandidate {
   id                String      @id @default(cuid())
   runId             String
   algorithm         String
+  rank              Int         @default(0)
+  status            String      @default("done")
   params            Json        @default("{}")
+  primaryScore      Float?
   metrics           Json
   cvScores          Json
   trainSeconds      Float
-  artifactKey       String
+  artifactKey       String?
+  error             String?
   featureImportance Json?
+  isRecommended     Boolean     @default(false)
   isSelected        Boolean     @default(false)
   createdAt         DateTime    @default(now())
   run               TrainingRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
+  @@unique([runId, algorithm])
   @@index([runId])
 }
 

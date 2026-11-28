@@ -12,12 +12,12 @@ without writing code.
 | `apps/ml` | FastAPI service + Python BullMQ workers (recipes, profiling, AutoML) |
 | `apps/bff` | Node backend-for-frontend (Express, BullMQ producers, SSE) |
 | `apps/web` | Next.js frontend |
-| `packages/*` | Shared TS packages (generated API client, types) |
+| `packages/*` | Shared TS packages (generated API client, queue contracts, types) |
 | `scripts/dev` | Local development helpers |
 
 ## Prerequisites
 
-- **Node.js 20+** and **pnpm 9** (`corepack enable`, or run commands as `corepack pnpm …`)
+- **Node.js 22+** and **pnpm 9** (`corepack enable`, or run commands as `corepack pnpm …`)
 - **Python 3.11+** and **[uv](https://docs.astral.sh/uv/)**
 - Postgres and Redis: **either** Docker **or** the Docker-free setup below
 
@@ -45,24 +45,62 @@ docker compose up
 | Service | How |
 |---|---|
 | **Redis** | `./scripts/dev/redis.ps1`. Downloads a ~15 MB Windows build into `.devtools/` on first run and starts it with the settings BullMQ needs. It's a community build ([redis-windows](https://github.com/redis-windows/redis-windows)), fine for development. On macOS/Linux, use `brew install redis` / `apt install redis-server` and set `maxmemory-policy noeviction`. |
-| **Postgres** | A free [Neon](https://neon.tech) database: paste its connection string into `DATABASE_URL`. Or install Postgres 16 locally. |
+| **Postgres** | `pnpm dev:db` runs [PGlite](https://pglite.dev) (Postgres compiled to WebAssembly, installed with `pnpm install`), with data in `.data/pglite`. Use the PGlite `DATABASE_URL` from `.env.example` (it disables prepared statements, which PGlite's single shared session can't handle across restarts). Dev only. Alternatives: a free [Neon](https://neon.tech) database or a local Postgres 16. |
 | **File storage** | Nothing to install. `STORAGE_DRIVER=local` (the default) saves files under `.data/storage/`. |
 
 If PowerShell blocks the script, run it once with
 `powershell -ExecutionPolicy Bypass -File scripts/dev/redis.ps1`.
 
-## Running things
+## Running the stack
+
+Four terminals (or three with Docker, which covers the first two):
 
 ```powershell
-# Python tests
-cd apps/ml; uv run pytest
+./scripts/dev/redis.ps1                                       # 1. Redis
+pnpm dev:db                                                   # 2. Postgres (PGlite)
+pnpm --filter @kortex/bff db:migrate                          #    once, and after schema changes
+cd apps/ml; uv run --env-file ../../.env python -m workers.main   # 3. Python workers
+pnpm --filter @kortex/bff dev                                 # 4. BFF on http://localhost:4000
+```
 
-# ML API (http://localhost:8000/docs)
-cd apps/ml; uv run uvicorn api.main:app --reload
+Try it:
 
-# Cross-language queue check: Python worker in one terminal…
+```powershell
+$p = Invoke-RestMethod -Method Post localhost:4000/projects -ContentType application/json -Body '{"name":"Demo"}'
+curl.exe -F "file=@dataset/Iris.csv" "localhost:4000/projects/$($p.id)/data-sources"   # → status PROFILING, then READY
+# POST /data-sources/:id/runs {"targetColumn":"Species"} → GET /runs/:id/events streams the leaderboard
+```
+
+Bull Board (queue dashboard) is at http://localhost:4000/admin/queues.
+
+### BFF API (Phase 2)
+
+| Method & path | What |
+|---|---|
+| `GET/POST /projects` | List / create projects |
+| `GET/POST /projects/:id/data-sources` | List / upload (`multipart`, field `file`; `.csv`/`.xlsx`/`.xls`). Upload streams to storage and queues profiling. |
+| `GET /data-sources/:id` | Status (`PROFILING` → `READY`/`FAILED`), profile, leakage warnings |
+| `POST /data-sources/:id/runs` | Start training: `targetColumn`, optional `problemType`, `primaryMetric`, `recipe`, `cvFolds`, `timeBudgetSec` |
+| `GET /runs/:id` | Run + ranked candidates |
+| `GET /runs/:id/events` | SSE progress. Resumable via `Last-Event-ID`; ends with a terminal event or `run.snapshot` |
+| `POST /runs/:id/cancel` | Cancel a queued or running run |
+| `POST /runs/:id/candidates/:cid/select` | Pick the model (human-in-the-loop) |
+
+Auth is a dev stub for now (`DEV_AUTH=true`): every request is `DEV_USER_EMAIL`, or the
+email in an `x-dev-user` header. Every lookup is scoped to the caller.
+
+## Tests and checks
+
+```powershell
+cd apps/ml; uv run pytest                    # Python
+pnpm --filter @kortex/bff test               # BFF (vitest)
+
+# After changing apps/ml/workers/contracts.py:
+cd apps/ml; uv run python -m scripts.export_contracts; cd ../..
+pnpm --filter @kortex/contracts generate
+
+# Cross-language queue smoke test (hello-world):
 cd apps/ml; uv run python -m workers.hello_worker
-# …Node producer in another. Prints the run's progress events as they stream back.
 pnpm --filter @kortex/bff hello --models 5 --delay 1 --cancel-after 3
 ```
 

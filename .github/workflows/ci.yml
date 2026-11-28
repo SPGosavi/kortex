@@ -32,7 +32,13 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @kortex/bff prisma:validate
+      - run: pnpm --filter @kortex/bff prisma:generate
+      - name: Contract types are up to date
+        run: |
+          pnpm --filter @kortex/contracts generate
+          git diff --exit-code packages/contracts
       - run: pnpm run typecheck
       - run: pnpm run lint
+      - run: pnpm --filter @kortex/bff test
