@@ -53,18 +53,25 @@ If PowerShell blocks the script, run it once with
 
 ## Running the stack
 
-Four terminals (or three with Docker, which covers the first two):
+Five terminals (four with Docker, which covers the first two):
 
 ```powershell
 ./scripts/dev/redis.ps1                                       # 1. Redis
 pnpm dev:db                                                   # 2. Postgres (PGlite)
 pnpm --filter @kortex/bff db:migrate                          #    once, and after schema changes
 cd apps/ml; uv run --env-file ../../.env python -m workers.main   # 3. Python workers
-pnpm --filter @kortex/bff dev                                 # 4. BFF on http://localhost:4000/api
+pnpm --filter @kortex/bff dev                                 # 4. BFF on :4000
+pnpm --filter @kortex/web dev                                 # 5. Web app on http://localhost:3000
 ```
 
-Try it (until the web app exists, talk to the BFF directly; `TRUSTED_ORIGINS` in
-`.env.example` already allows `http://localhost:4000`):
+Open **http://localhost:3000** and click **Try it as a guest**. The web dev server forwards
+`/api` to the BFF, so the browser sees one origin, exactly like production (ADR-005).
+
+PGlite accepts one connection at a time: run `db:migrate` **before** starting the BFF (or
+stop the BFF to migrate).
+
+To call the BFF without the web app (`TRUSTED_ORIGINS` in `.env.example` allows
+`http://localhost:4000`):
 
 ```powershell
 $api = "http://localhost:4000/api"; $o = "Origin: http://localhost:4000"
@@ -75,6 +82,23 @@ curl.exe -b jar.txt -H $o -F "file=@dataset/Iris.csv" "$api/projects/$($p.id)/da
 ```
 
 Bull Board (queue dashboard) is at http://localhost:4000/api/admin/queues for emails in `ADMIN_EMAILS`.
+
+### Web app
+
+Next.js 16 (App Router) in `apps/web`, styled with plain CSS on design tokens
+(`src/app/tokens.css`, built with the Hallmark design skill, theme "Console": graphite
+panels, amber for what *you* act on, cool blue for what Kortex *measured*). Screens so far:
+
+| Route | What |
+|---|---|
+| `/sign-in` | Try it as a guest, sign in, create an account, GitHub (when configured) |
+| `/projects` | Your projects; the empty state opens a sample dataset in one click |
+| `/projects/:id` | Connect: upload with live progress, or add a sample; data sources refresh while profiling |
+| `/data-sources/:id` | Profile: rows, columns, duplicates; columns to check before training; likely targets; one row per column |
+
+The **Simple / Learn** switch in the top bar changes how much each screen explains:
+plain-word types and essentials in Simple, inferred dtypes, histograms, statistics and
+confidence scores in Learn.
 
 ### Auth
 
@@ -93,7 +117,11 @@ for a session (refused in production).
 |---|---|
 | `/api/auth/*` | Better Auth: `sign-up/email`, `sign-in/email`, `sign-in/social`, `sign-in/anonymous`, `sign-out`, `get-session`, … |
 | `GET /api/me` | Current user (`401` if signed out) |
-| `GET/POST /api/projects` | List / create projects |
+| `GET /api/config` | Public: which sign-in methods are on (GitHub only when configured) |
+| `GET/POST /api/projects` | List (with data source and run counts) / create projects |
+| `GET /api/projects/:id` | One project |
+| `GET /api/samples` | The sample datasets (Iris, laptop prices, Netflix) |
+| `POST /api/projects/:id/samples` | Add a sample to a project: `{"sample":"iris"}`; it's profiled like an upload |
 | `GET/POST /api/projects/:id/data-sources` | List / upload (`multipart`, field `file`; `.csv`/`.xlsx`/`.xls`). Upload streams to storage and queues profiling. |
 | `GET /api/data-sources/:id` | Status (`PROFILING` → `READY`/`FAILED`), profile, leakage warnings |
 | `POST /api/data-sources/:id/runs` | Start training: `targetColumn`, optional `problemType`, `primaryMetric`, `recipe`, `cvFolds`, `timeBudgetSec` |
