@@ -1,0 +1,16 @@
+{
+  "name": "@kortex/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"ok\""
+  },
+  "dependencies": {
+    "@kortex/types": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

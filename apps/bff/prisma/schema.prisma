@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Plan {
+  FREE
+  PRO
+}
+
+enum SourceKind {
+  CSV
+  EXCEL
+  SHEETS
+  POSTGRES
+  MYSQL
+}
+
+enum ProblemType {
+  CLASSIFICATION
+  REGRESSION
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  name         String?
+  plan         Plan            @default(FREE)
+  aiTokensUsed Int             @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  projects     Project[]
+  aiCalls      AiInteraction[]
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  userId      String
+  name        String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dataSources DataSource[]
+  runs        TrainingRun[]
+
+  @@index([userId])
+}
+
+model DataSource {
+  id            String     @id @default(cuid())
+  projectId     String
+  kind          SourceKind
+  storageKey    String?
+  connectionRef String?
+  rowCount      Int
+  columnCount   Int
+  sizeBytes     BigInt
+  profile       Json
+  createdAt     DateTime   @default(now())
+  project       Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  datasets      Dataset[]
+
+  @@index([projectId])
+}
+
+model Dataset {
+  id           String        @id @default(cuid())
+  dataSourceId String
+  version      Int
+  recipe       Json
+  parentId     String?
+  createdAt    DateTime      @default(now())
+  dataSource   DataSource    @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+  parent       Dataset?      @relation("DatasetLineage", fields: [parentId], references: [id])
+  children     Dataset[]     @relation("DatasetLineage")
+  runs         TrainingRun[]
+
+  @@unique([dataSourceId, version])
+}
+
+model TrainingRun {
+  id            String           @id @default(cuid())
+  projectId     String
+  datasetId     String
+  targetColumn  String
+  problemType   ProblemType
+  primaryMetric String
+  status        RunStatus        @default(QUEUED)
+  timeBudgetSec Int              @default(60)
+  progress      Json             @default("{}")
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  dataset       Dataset          @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  candidates    ModelCandidate[]
+
+  @@index([projectId])
+  @@index([datasetId])
+}
+
+model ModelCandidate {
+  id                String      @id @default(cuid())
+  runId             String
+  algorithm         String
+  params            Json        @default("{}")
+  metrics           Json
+  cvScores          Json
+  trainSeconds      Float
+  artifactKey       String
+  featureImportance Json?
+  isSelected        Boolean     @default(false)
+  createdAt         DateTime    @default(now())
+  run               TrainingRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+}
+
+model AiInteraction {
+  id            String   @id @default(cuid())
+  userId        String
+  feature       String
+  promptVersion String
+  model         String
+  inputTokens   Int
+  outputTokens  Int
+  costCents     Float
+  accepted      Boolean?
+  latencyMs     Int
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

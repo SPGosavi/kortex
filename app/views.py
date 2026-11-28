@@ -5,15 +5,11 @@ from app.auth import authentication
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import cache_control
-from .csv_process import *
 from DynamicML.automl_engine import AutoMLEngine
 from .models import *
 from django.http import JsonResponse
 import os
 import numpy as np
-import tensorflow as tf
-from tensorflow.keras.preprocessing import image
-from tensorflow.keras.models import load_model
 from django.http import HttpResponse, FileResponse
 import mimetypes
 import zipfile
@@ -275,42 +271,6 @@ def csv_test(request, id=None):
         'table_html': table_html,
         'preproc_id': get_data.id  # Pass the ID to template for explicit URL building
     }
-
-    # if request.method == 'POST':
-    #     if 'test' in request.POST :
-    #         # Access input values from the form
-    #         feature_values = {}
-    #         for feature, value in request.POST.items():
-    #             if feature != 'csrfmiddlewaretoken' and value:  # Exclude CSRF token and check if value is not empty
-    #                 feature_values[feature] = float(value)
-            
-    #         pred = test_model(train_model.trained_model_name, feature_values, train_model.label_encoder_model_name)
-    #         context['pred'] = pred[0]
-    #         messages.success(request, f"Prediction : {pred[0]}")
-        
-    #     elif 'download_model' in request.POST:
-    #         # Paths to the files
-    #         model_file_path = os.path.join(os.getcwd(), 'models/', base_model_name)
-    #         label_encoder_file_path = os.path.join(os.getcwd(), 'models/', 'label_encoder_' + base_model_name)
-    #         code_file_path = os.path.join(os.getcwd(), 'codes/', 'csv_classification' + '.py')
-    #         json_file_path = os.path.join(os.getcwd(),'models/', base_model_name + '_1.txt')
-
-    #         # Prepare the response
-    #         response = HttpResponse(content_type='application/zip')
-    #         response['Content-Disposition'] = 'attachment; filename="{0}.zip"'.format(train_model.trained_model_name)
-
-    #         # Create a zip file
-    #         with zipfile.ZipFile(response, 'w') as zip_file:
-    #             # Add the model file
-    #             zip_file.write(model_file_path, arcname=os.path.basename(model_file_path))
-    #             # Add the model file
-    #             zip_file.write(label_encoder_file_path, arcname=os.path.basename(label_encoder_file_path))
-    #             # Add the JSON file
-    #             zip_file.write(json_file_path, arcname=os.path.basename(json_file_path))
-    #             # Add the code file
-    #             zip_file.write(code_file_path, arcname=os.path.basename(code_file_path))
-
-    #         return response
 
     return render(request, 'csv_test.html', context)
 
@@ -935,22 +895,7 @@ def test_model_view(request):
 
     model = joblib.load(model_path)
     metadata = joblib.load(metadata_path)
-    
-    # Recover feature names from the pipeline's ColumnTransformer or metadata if we stored it
-    # But usually, providing a dict to DataFrame with correct keys is enough for Pipeline if we know the schema.
-    # We didn't explicitly save feature names in metadata, but we can infer them or we should have saved them.
-    # Let's check AutoMLEngine.save_model again. I added 'leaderboard', 'model_name', etc.
-    # I should add feature_names to metadata in AutoMLEngine to make this UI part easier.
-    # For now, let's look at the pipeline's input features? 
-    # Or, we can just look at the uploaded file again? No, that's slow.
-    # Best practice: Update AutoMLEngine to save feature_names.
-    # Assuming I will do that in a follow-up step or right now I'll fix it in the next tool call.
-    # Let's assume metadata has 'feature_names' for now and I will fix AutoMLEngine immediately after this.
-    
-    # Wait, I can't rely on future fixes. The previous code dropped target and saved X.columns.
-    # I'll rely on reading the original file for columns if needed, OR I'll assume I'll fix AutoMLEngine.
-    # I will fix AutoMLEngine. 
-    
+
     feature_names = metadata.get('feature_names', []) # Fallback empty
     target_encoder = None
     if os.path.exists(os.path.join(settings.MEDIA_ROOT, 'models', f"automl_{file_id}_target_encoder.pkl")):
