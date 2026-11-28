@@ -6,9 +6,9 @@ import { useParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { DropZone } from "@/components/DropZone";
 import { EmptyState, ErrorState, Spinner, TableSkeleton } from "@/components/states";
-import { formatBytes, formatCount, formatWhen } from "@/lib/format";
-import { useAddSample, useDataSources, useProject, useSamples } from "@/lib/queries";
-import type { DataSourceStatus } from "@/lib/types";
+import { formatBytes, formatCount, formatNumber, formatWhen } from "@/lib/format";
+import { useAddSample, useDataSources, useProject, useProjectRuns, useSamples } from "@/lib/queries";
+import type { DataSourceStatus, RunStatus } from "@/lib/types";
 
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
@@ -36,6 +36,7 @@ export default function ProjectPage() {
           </section>
 
           <DataSources projectId={id} />
+          <ProjectRuns projectId={id} />
         </>
       )}
     </AppShell>
@@ -162,6 +163,68 @@ function DataSources({ projectId }: { projectId: string }) {
                   <td className="measured when">{formatWhen(d.createdAt)}</td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const RUN_STATUS: Record<RunStatus, { label: string; chip: string }> = {
+  QUEUED: { label: "Queued", chip: "chip--cool" },
+  RUNNING: { label: "Training", chip: "chip--amber" },
+  DONE: { label: "Done", chip: "chip--ok" },
+  FAILED: { label: "Failed", chip: "chip--bad" },
+  CANCELLED: { label: "Cancelled", chip: "" },
+};
+
+function ProjectRuns({ projectId }: { projectId: string }) {
+  const runs = useProjectRuns(projectId);
+
+  if (runs.isLoading || (runs.data && runs.data.length === 0)) return null;
+
+  return (
+    <section className="region" aria-labelledby="runs-head">
+      <div className="region__head">
+        <h2 id="runs-head">Training runs</h2>
+        <p>Open any run to inspect its leaderboard, compare models, or predict.</p>
+      </div>
+      {runs.isError && <ErrorState error={runs.error} onRetry={() => runs.refetch()} />}
+      {runs.data && runs.data.length > 0 && (
+        <div className="table-wrap">
+          <table className="table table--stack">
+            <thead>
+              <tr>
+                <th scope="col">Target</th>
+                <th scope="col">Status</th>
+                <th scope="col">Metric</th>
+                <th scope="col">Recommended</th>
+                <th scope="col" className="num">Best score</th>
+                <th scope="col">Started</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.data.map((r) => {
+                const top = r.candidates?.find((c) => c.isSelected) ?? r.candidates?.find((c) => c.isRecommended) ?? r.candidates?.[0];
+                const badge = RUN_STATUS[r.status];
+                return (
+                  <tr key={r.id}>
+                    <th scope="row" className="table__name">
+                      <Link href={`/runs/${r.id}`}>{r.targetColumn}</Link>
+                    </th>
+                    <td data-label="Status">
+                      <span className={`chip ${badge.chip}`}>{badge.label}</span>
+                    </td>
+                    <td data-label="Metric" className="measured">{r.primaryMetric ?? "auto"}</td>
+                    <td data-label="Recommended">{r.recommendedModel ?? "pending"}</td>
+                    <td data-label="Best score" className="num measured measured--ink">
+                      {top?.primaryScore !== null && top?.primaryScore !== undefined ? formatNumber(top.primaryScore) : "pending"}
+                    </td>
+                    <td data-label="Started" className="measured">{formatWhen(r.createdAt)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

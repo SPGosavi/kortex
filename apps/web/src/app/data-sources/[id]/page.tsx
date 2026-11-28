@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { Histogram } from "@/components/Histogram";
-import { ErrorState, TableSkeleton } from "@/components/states";
+import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { asSentence, formatBytes, formatCount, formatNumber, formatPct, formatWhen, SEMANTIC_LABEL } from "@/lib/format";
 import { useMode, type Mode } from "@/lib/mode";
-import { useDataSource, useProject } from "@/lib/queries";
-import type { ColumnProfile, DataSource, LeakageWarning, TargetSuggestion } from "@/lib/types";
+import { useDataSource, useProject, useStartRun } from "@/lib/queries";
+import type { ColumnProfile, DataSource, LeakageWarning, ProblemTypeEnum, TargetSuggestion } from "@/lib/types";
 
 export default function ProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -69,6 +70,21 @@ function Profile({ ds }: { ds: DataSource }) {
   const suggestions = ((profile.target_suggestions ?? []) as unknown as TargetSuggestion[]).filter(
     (s) => !idColumns.has(s.column),
   );
+  const defaultTarget =
+    suggestions[0]?.column ??
+    profile.columns.find((c) => !idColumns.has(c.name))?.name ??
+    profile.columns[0]?.name ??
+    "";
+  const [selectedTarget, setSelectedTarget] = useState(defaultTarget);
+
+  useEffect(() => {
+    if (!selectedTarget && defaultTarget) setSelectedTarget(defaultTarget);
+  }, [defaultTarget, selectedTarget]);
+
+  const pickTarget = (col: string) => {
+    setSelectedTarget(col);
+    document.getElementById("train-head")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <>
@@ -83,7 +99,18 @@ function Profile({ ds }: { ds: DataSource }) {
 
       {warnings.length > 0 && <Warnings warnings={warnings} />}
 
-      {suggestions.length > 0 && <Targets suggestions={suggestions} mode={mode} />}
+      {suggestions.length > 0 && (
+        <Targets suggestions={suggestions} mode={mode} selectedTarget={selectedTarget} onPick={pickTarget} />
+      )}
+
+      <TrainSection
+        dataSourceId={ds.id}
+        columns={profile.columns}
+        suggestions={suggestions}
+        targetColumn={selectedTarget || defaultTarget}
+        onTargetChange={setSelectedTarget}
+        mode={mode}
+      />
 
       <section className="region" aria-labelledby="columns-head">
         <div className="region__head">
@@ -155,18 +182,35 @@ function Warnings({ warnings }: { warnings: LeakageWarning[] }) {
   );
 }
 
-function Targets({ suggestions, mode }: { suggestions: TargetSuggestion[]; mode: Mode }) {
+function Targets({
+  suggestions,
+  mode,
+  selectedTarget,
+  onPick,
+}: {
+  suggestions: TargetSuggestion[];
+  mode: Mode;
+  selectedTarget: string;
+  onPick: (column: string) => void;
+}) {
   const shown = mode === "learn" ? suggestions : suggestions.slice(0, 3);
   return (
     <section className="region" aria-labelledby="targets-head">
       <div className="region__head">
         <h2 id="targets-head">Columns you could predict</h2>
-        <p>Ranked by how much they look like an outcome. You choose when you train.</p>
+        <p>Ranked by how much they look like an outcome. Click one to use it for training.</p>
       </div>
       <ul className="suggestions">
         {shown.map((s) => (
           <li key={s.column} className="suggestion">
-            <span className="table__name">{s.column}</span>
+            <button
+              type="button"
+              className="link table__name"
+              onClick={() => onPick(s.column)}
+              aria-pressed={selectedTarget === s.column}
+            >
+              {s.column}
+            </button>
             <p>
               {s.problem_type === "classification" ? "Predicts a category." : "Predicts a number."}{" "}
               {mode === "learn" && asSentence(s.reason)}
@@ -179,6 +223,182 @@ function Targets({ suggestions, mode }: { suggestions: TargetSuggestion[]; mode:
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const METRICS: Record<ProblemTypeEnum, { value: string; label: string }[]> = {
+  CLASSIFICATION: [
+    { value: "f1_macro", label: "Macro F1 (balanced)" },
+    { value: "accuracy", label: "Accuracy" },
+    { value: "roc_auc", label: "ROC-AUC" },
+    { value: "pr_auc", label: "PR-AUC" },
+  ],
+  REGRESSION: [
+    { value: "rmse", label: "RMSE (lower is better)" },
+    { value: "mae", label: "MAE (lower is better)" },
+    { value: "r2", label: "R2 score" },
+    { value: "mape", label: "MAPE (lower is better)" },
+  ],
+};
+
+function TrainSection({
+  dataSourceId,
+  columns,
+  suggestions,
+  targetColumn,
+  onTargetChange,
+  mode,
+}: {
+  dataSourceId: string;
+  columns: ColumnProfile[];
+  suggestions: TargetSuggestion[];
+  targetColumn: string;
+  onTargetChange: (col: string) => void;
+  mode: Mode;
+}) {
+  const startRun = useStartRun(dataSourceId);
+  const suggestion = suggestions.find((s) => s.column === targetColumn);
+  const colInfo = columns.find((c) => c.name === targetColumn);
+  const inferredType: ProblemTypeEnum =
+    suggestion?.problem_type === "regression" ||
+    (!suggestion && colInfo && (colInfo.semantic_type === "numeric" || colInfo.semantic_type === "currency") && colInfo.unique_count > 15)
+      ? "REGRESSION"
+      : "CLASSIFICATION";
+
+  const [problemType, setProblemType] = useState<ProblemTypeEnum>(inferredType);
+  const [primaryMetric, setPrimaryMetric] = useState<string>(METRICS[inferredType][0].value);
+  const [cvFolds, setCvFolds] = useState(5);
+  const [timeBudgetSec, setTimeBudgetSec] = useState(60);
+
+  useEffect(() => {
+    setProblemType(inferredType);
+    setPrimaryMetric(METRICS[inferredType][0].value);
+  }, [inferredType, targetColumn]);
+
+  const handleTypeChange = (next: ProblemTypeEnum) => {
+    setProblemType(next);
+    setPrimaryMetric(METRICS[next][0].value);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetColumn) return;
+    startRun.mutate({
+      targetColumn,
+      problemType,
+      primaryMetric,
+      cvFolds,
+      timeBudgetSec,
+    });
+  };
+
+  return (
+    <section className="region" aria-labelledby="train-head">
+      <div className="region__head">
+        <h2 id="train-head">Train models</h2>
+        <p>
+          {mode === "learn"
+            ? "Trains all candidate algorithms with k-fold cross-validation so you can compare them."
+            : "Pick what you want to predict and Kortex will train and rank candidate models."}
+        </p>
+      </div>
+      <form className="panel panel__body train-form" onSubmit={handleSubmit}>
+        <div className="train-form__grid">
+          <div className="field">
+            <label htmlFor="train-target">Column to predict</label>
+            <select
+              id="train-target"
+              className="input"
+              value={targetColumn}
+              onChange={(e) => onTargetChange(e.target.value)}
+            >
+              {columns.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="train-type">Prediction type</label>
+            <select
+              id="train-type"
+              className="input"
+              value={problemType}
+              onChange={(e) => handleTypeChange(e.target.value as ProblemTypeEnum)}
+            >
+              <option value="CLASSIFICATION">Category (Classification)</option>
+              <option value="REGRESSION">Number (Regression)</option>
+            </select>
+          </div>
+
+          <div className="field">
+            <label htmlFor="train-metric">Ranking metric</label>
+            <select
+              id="train-metric"
+              className="input"
+              value={primaryMetric}
+              onChange={(e) => setPrimaryMetric(e.target.value)}
+            >
+              {METRICS[problemType].map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {mode === "learn" && (
+            <>
+              <div className="field">
+                <label htmlFor="train-folds">Cross-validation folds</label>
+                <input
+                  id="train-folds"
+                  className="input"
+                  type="number"
+                  min={2}
+                  max={10}
+                  value={cvFolds}
+                  onChange={(e) => setCvFolds(Math.max(2, Math.min(10, Number(e.target.value) || 5)))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="train-budget">Time budget (seconds)</label>
+                <input
+                  id="train-budget"
+                  className="input"
+                  type="number"
+                  min={10}
+                  max={600}
+                  step={5}
+                  value={timeBudgetSec}
+                  onChange={(e) => setTimeBudgetSec(Math.max(10, Math.min(600, Number(e.target.value) || 60)))}
+                />
+              </div>
+            </>
+          )}
+        </div>
+
+        {startRun.isError && (
+          <p className="field__help field__help--error" role="alert">
+            {startRun.error.message}
+          </p>
+        )}
+
+        <div className="train-form__actions">
+          <button type="submit" className="btn btn--primary" disabled={!targetColumn || startRun.isPending} aria-busy={startRun.isPending}>
+            {startRun.isPending && <Spinner />}
+            Start training
+          </button>
+          {suggestion && (
+            <span className="field__help">
+              Suggested: {suggestion.column} ({suggestion.problem_type})
+            </span>
+          )}
+        </div>
+      </form>
     </section>
   );
 }

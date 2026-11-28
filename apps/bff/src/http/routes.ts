@@ -7,6 +7,7 @@ import type { Logger } from "pino";
 import { z } from "zod";
 
 import { requireUser } from "../auth/index.js";
+import { createMlClient } from "../ml.js";
 import { cancelKey } from "../queues/progress.js";
 import type { Queues } from "../queues/queues.js";
 import { enqueueProfile, enqueueTrain } from "../services/pipeline.js";
@@ -41,6 +42,15 @@ const CreateRun = z.object({
     .default({ steps: [] }),
   cvFolds: z.number().int().min(2).max(10).default(5),
   timeBudgetSec: z.number().int().min(1).max(3600).default(60),
+});
+
+const PredictBody = z.object({
+  candidateId: z.string().min(1).optional(),
+  rows: z.array(z.record(z.string(), z.unknown())).min(1).max(500),
+});
+
+const ExportBody = z.object({
+  candidateId: z.string().min(1).optional(),
 });
 
 export function apiRouter(deps: RouteDeps): Router {
@@ -78,6 +88,17 @@ export function apiRouter(deps: RouteDeps): Router {
       orderBy: { createdAt: "desc" },
     });
     res.json(sources.map(dataSourceSummaryDto));
+  });
+
+  r.get("/projects/:id/runs", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const runs = await db.trainingRun.findMany({
+      where: { projectId: project.id },
+      orderBy: { createdAt: "desc" },
+      include: { candidates: { orderBy: { rank: "asc" } } },
+    });
+    res.json(runs.map(runDto));
   });
 
   // ── Upload → storage → DataSource → profile job ───────────────────────────
@@ -237,6 +258,102 @@ export function apiRouter(deps: RouteDeps): Router {
       db.modelCandidate.update({ where: { id: candidate.id }, data: { isSelected: true } }),
     ]);
     res.json({ runId: run.id, selectedCandidateId: candidate.id });
+  });
+
+  const resolveCandidate = async (runId: string, candidateId?: string) => {
+    const candidates = await db.modelCandidate.findMany({
+      where: { runId, status: "done" },
+      orderBy: { rank: "asc" },
+    });
+    if (candidateId) {
+      const match = candidates.find((c) => c.id === candidateId);
+      if (!match) throw notFound("Candidate");
+      return match;
+    }
+    const chosen =
+      candidates.find((c) => c.isSelected) ??
+      candidates.find((c) => c.isRecommended) ??
+      candidates[0];
+    if (!chosen) throw new HttpError(409, "No trained models are available for this run");
+    return chosen;
+  };
+
+  r.post("/runs/:id/predict", async (req, res) => {
+    const user = requireUser(req);
+    const run = await ownedRun(db, user.id, req.params.id);
+    if (run.status !== "DONE") throw new HttpError(409, "Run hasn't finished");
+    const body = PredictBody.parse(req.body);
+    const candidate = await resolveCandidate(run.id, body.candidateId);
+    if (!candidate.artifactKey) {
+      throw new HttpError(409, "This model has no saved artifact for prediction");
+    }
+
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/predict`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        artifact_key: candidate.artifactKey,
+        rows: body.rows,
+        feature_names: run.featureNames,
+        class_labels: run.classLabels ?? null,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = await mlRes.text().catch(() => "");
+      throw new HttpError(502, `Prediction failed (${mlRes.status}): ${detail}`);
+    }
+    const result = (await mlRes.json()) as {
+      predictions: unknown[];
+      probabilities: Record<string, number>[] | null;
+    };
+    res.json({
+      candidateId: candidate.id,
+      algorithm: candidate.algorithm,
+      ...result,
+    });
+  });
+
+  r.post("/runs/:id/export", async (req, res) => {
+    const user = requireUser(req);
+    const owned = await ownedRun(db, user.id, req.params.id);
+    if (owned.status !== "DONE") throw new HttpError(409, "Run hasn't finished");
+    const body = ExportBody.parse(req.body ?? {});
+    const run = await db.trainingRun.findUniqueOrThrow({
+      where: { id: owned.id },
+      include: { dataset: true },
+    });
+    const candidate = await resolveCandidate(run.id, body.candidateId);
+    const rawRecipe = (run.dataset.recipe as Record<string, unknown> | null) ?? {};
+    const recipe = { schema_version: 1, steps: [], ...rawRecipe } as Parameters<
+      ReturnType<typeof createMlClient>["exportBundle"]
+    >[0]["recipe"];
+    const files = await createMlClient().exportBundle({
+      recipe,
+      model_name: candidate.algorithm,
+      target_column: run.targetColumn,
+      feature_names: Array.isArray(run.featureNames) ? (run.featureNames as string[]) : [],
+      problem_type: run.problemType === "REGRESSION" ? "regression" : "classification",
+    });
+    res.json({
+      candidateId: candidate.id,
+      algorithm: candidate.algorithm,
+      files,
+    });
+  });
+
+  r.get("/runs/:id/candidates/:candidateId/artifact", async (req, res) => {
+    const user = requireUser(req);
+    const run = await ownedRun(db, user.id, req.params.id);
+    const candidate = await db.modelCandidate.findFirst({
+      where: { id: req.params.candidateId, runId: run.id, status: "done" },
+    });
+    if (!candidate?.artifactKey) throw notFound("Model artifact");
+    const bytes = await store.getBytes(candidate.artifactKey);
+    const safeName = candidate.algorithm.replace(/[^A-Za-z0-9._-]+/g, "_");
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.joblib"`);
+    res.send(bytes);
   });
 
   return r;

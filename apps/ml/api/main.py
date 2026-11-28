@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import io
+from contextlib import suppress
 from typing import Annotated, Any
 
+import joblib
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -16,6 +19,7 @@ from core.leakage import LeakageWarning, detect_leakage
 from core.profiling import DatasetProfile, profile_dataframe
 from core.recipe import Recipe, ValidationIssue
 from core.recipe.ops import apply_reshape_steps, fit_step, transform_step
+from core.storage import store_from_env
 
 app = FastAPI(title="Kortex ML Service", version="0.1.0")
 
@@ -151,3 +155,51 @@ def export_bundle(req: ExportRequest) -> dict[str, str]:
         feature_names=req.feature_names,
         problem_type=req.problem_type,
     )
+
+
+class PredictRequest(BaseModel):
+    artifact_key: str
+    rows: list[dict[str, Any]]
+    feature_names: list[str] | None = None
+    class_labels: list[str] | None = None
+
+
+@app.post("/predict")
+def predict_rows(req: PredictRequest) -> dict[str, Any]:
+    if not req.rows:
+        raise HTTPException(status_code=400, detail="At least one row is required")
+    store = store_from_env()
+    try:
+        raw = store.get_bytes(req.artifact_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Model artifact not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    pipeline = joblib.load(io.BytesIO(raw))
+    df = pd.DataFrame(req.rows)
+    if req.feature_names:
+        for col in req.feature_names:
+            if col not in df.columns:
+                df[col] = None
+        df = df[req.feature_names]
+
+    preds = pipeline.predict(df)
+    predictions: list[Any] = []
+    for p in preds:
+        if req.class_labels and isinstance(p, (int, float)) and 0 <= int(p) < len(req.class_labels):
+            predictions.append(req.class_labels[int(p)])
+        else:
+            predictions.append(p.item() if hasattr(p, "item") else p)
+
+    probabilities: list[dict[str, float]] | None = None
+    if hasattr(pipeline, "predict_proba"):
+        with suppress(AttributeError, NotImplementedError, RuntimeError, TypeError, ValueError):
+            probs = pipeline.predict_proba(df)
+            labels = req.class_labels or [str(i) for i in range(probs.shape[1])]
+            probabilities = [
+                {str(labels[i]): float(row[i]) for i in range(min(len(labels), len(row)))}
+                for row in probs
+            ]
+
+    return {"predictions": predictions, "probabilities": probabilities}

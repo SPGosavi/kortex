@@ -4,13 +4,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 
 import { api } from "./api";
-import type { DataSource, DataSourceSummary, Project, Sample } from "./types";
+import type {
+  CreateRunInput,
+  DataSource,
+  DataSourceSummary,
+  ExportResponse,
+  PredictResponse,
+  Project,
+  Sample,
+  TrainingRun,
+} from "./types";
 
 export const keys = {
   projects: ["projects"] as const,
   project: (id: string) => ["project", id] as const,
   sources: (projectId: string) => ["sources", projectId] as const,
   source: (id: string) => ["source", id] as const,
+  runs: (projectId: string) => ["runs", projectId] as const,
+  run: (id: string) => ["run", id] as const,
   samples: ["samples"] as const,
 };
 
@@ -72,5 +83,61 @@ export function useStartFromSample() {
       void qc.invalidateQueries({ queryKey: keys.projects });
       router.push(`/projects/${project.id}`);
     },
+  });
+}
+
+export const useProjectRuns = (projectId: string) =>
+  useQuery({
+    queryKey: keys.runs(projectId),
+    queryFn: () => api.get<TrainingRun[]>(`/projects/${projectId}/runs`),
+    enabled: Boolean(projectId),
+  });
+
+export const useRun = (runId: string) =>
+  useQuery({
+    queryKey: keys.run(runId),
+    queryFn: () => api.get<TrainingRun>(`/runs/${runId}`),
+    enabled: Boolean(runId),
+  });
+
+export function useStartRun(dataSourceId: string) {
+  const qc = useQueryClient();
+  const router = useRouter();
+  return useMutation({
+    mutationFn: (input: CreateRunInput) => api.post<TrainingRun>(`/data-sources/${dataSourceId}/runs`, input),
+    onSuccess: (run) => {
+      void qc.invalidateQueries({ queryKey: keys.runs(run.projectId) });
+      router.push(`/runs/${run.id}`);
+    },
+  });
+}
+
+export function useCancelRun(runId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ id: string; cancelRequested: boolean }>(`/runs/${runId}/cancel`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.run(runId) }),
+  });
+}
+
+export function useSelectCandidate(runId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (candidateId: string) =>
+      api.post<{ runId: string; selectedCandidateId: string }>(`/runs/${runId}/candidates/${candidateId}/select`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.run(runId) }),
+  });
+}
+
+export function usePredict(runId: string) {
+  return useMutation({
+    mutationFn: (body: { candidateId?: string; rows: Record<string, unknown>[] }) =>
+      api.post<PredictResponse>(`/runs/${runId}/predict`, body),
+  });
+}
+
+export function useExportBundle(runId: string) {
+  return useMutation({
+    mutationFn: (candidateId?: string) => api.post<ExportResponse>(`/runs/${runId}/export`, { candidateId }),
   });
 }
