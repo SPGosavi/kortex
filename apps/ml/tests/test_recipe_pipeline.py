@@ -269,3 +269,28 @@ def test_iris_end_to_end():
     )
     scores = cross_val_score(pipe, X, y, cv=5, scoring="accuracy")
     assert scores.mean() > 0.85
+
+
+def test_recipe_idempotence():
+    """Applying idempotent reshape and fitted transform steps twice equals applying once."""
+    r = Recipe.model_validate(
+        {
+            "steps": [
+                {"id": "dedupe", "op": "drop_duplicates"},
+                {"id": "drop-id", "op": "drop_columns", "columns": ["customer_id"]},
+                {"id": "price", "op": "coerce_numeric", "columns": ["monthly_price"]},
+                {"id": "fill-tenure", "op": "impute", "columns": ["tenure"], "strategy": "median"},
+                {"id": "clip", "op": "clip_outliers", "columns": ["monthly_price"], "method": "iqr"},
+            ]
+        }
+    )
+    once_reshape = apply_reshape_steps(MESSY, r)
+    twice_reshape = apply_reshape_steps(once_reshape, r)
+    pd.testing.assert_frame_equal(once_reshape, twice_reshape)
+
+    for step in r.transform_steps:
+        state = fit_step(once_reshape, step)
+        once = transform_step(once_reshape, step, state)
+        twice = transform_step(once, step, state)
+        pd.testing.assert_frame_equal(once, twice)
+        once_reshape = once
