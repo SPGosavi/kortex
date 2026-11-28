@@ -170,7 +170,7 @@ def profile_dataframe(df: pd.DataFrame) -> DatasetProfile:
         if unique_count <= 1:
             warnings.append("constant column (no variance)")
         if semantic == "id":
-            warnings.append("likely identifier — consider dropping before training")
+            warnings.append("likely identifier; consider dropping it before training")
 
         num_summary = _numeric_summary(s) if semantic in ("numeric", "currency") else None
         top_values: list[ValueCount] = []

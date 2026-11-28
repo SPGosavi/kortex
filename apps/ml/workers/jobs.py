@@ -25,13 +25,26 @@ from workers.progress import ProgressPublisher
 from workers.train_worker import run_training_job
 
 
+class UnreadableFileError(ValueError):
+    """The stored file can't be parsed as a spreadsheet. Retrying won't help."""
+
+
 def load_frame(
     store: ObjectStore, storage_key: str, filename: str, sheet_name: str | None = None
 ) -> pd.DataFrame:
     raw = store.get_bytes(storage_key)
-    if filename.lower().endswith((".xlsx", ".xls")):
-        return load_excel_bytes(raw, sheet_name=sheet_name or 0)
-    return load_csv_bytes(raw)
+    is_excel = filename.lower().endswith((".xlsx", ".xls"))
+    try:
+        df = load_excel_bytes(raw, sheet_name=sheet_name or 0) if is_excel else load_csv_bytes(raw)
+    except Exception as exc:  # pandas/openpyxl raise many types; the user needs one message
+        kind = "an Excel workbook" if is_excel else "a CSV file"
+        raise UnreadableFileError(
+            f"This file couldn't be read as {kind}. Open it in a spreadsheet app and save it "
+            f"again{' as .xlsx, or export it as CSV' if is_excel else ' as CSV (UTF-8)'}."
+        ) from exc
+    if df.empty or len(df.columns) == 0:
+        raise UnreadableFileError("This file has no rows or no columns to profile.")
+    return df
 
 
 def handle_profile(job: ProfileJob, store: ObjectStore) -> ProfileResult:

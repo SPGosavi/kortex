@@ -74,7 +74,7 @@ def detect_leakage(
                     kind="identifier",
                     severity="medium",
                     score=round(unique_ratio, 3),
-                    message=f"'{col}' is {unique_ratio:.0%} unique — likely an ID column that can cause memorisation.",
+                    message=f"'{col}' is {unique_ratio:.0%} unique. It's likely an ID column, which lets a model memorise rows.",
                 )
             )
             continue
@@ -127,7 +127,7 @@ def detect_leakage(
                             kind="perfect_predictor",
                             severity="high",
                             score=round(score, 3),
-                            message=f"Single feature '{col}' predicts '{target_column}' with R²={score:.3f} — verify it is not post-outcome leakage.",
+                            message=f"Single feature '{col}' predicts '{target_column}' with R²={score:.3f} on its own. Check it isn't only known after the outcome.",
                         )
                     )
                 continue
@@ -140,7 +140,7 @@ def detect_leakage(
                         kind="perfect_predictor",
                         severity="high",
                         score=round(score, 3),
-                        message=f"Single feature '{col}' predicts '{target_column}' with F1={score:.3f} — verify it is not post-outcome leakage.",
+                        message=f"Single feature '{col}' predicts '{target_column}' with F1={score:.3f} on its own. Check it isn't only known after the outcome.",
                     )
                 )
         except Exception:

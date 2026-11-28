@@ -105,6 +105,12 @@ def test_processors_mark_bad_input_unrecoverable(store):
 
     with pytest.raises(UnrecoverableError):
         asyncio.run(profile(SimpleNamespace(data={"unexpected": 1}), "t"))
+
+    # A file that only pretends to be Excel: a readable message, and no retries.
+    store.put_bytes("datasets/bad/broken.xlsx", b"not a workbook\n" * 10)
+    broken = {"data_source_id": "bad", "storage_key": "datasets/bad/broken.xlsx", "filename": "broken.xlsx"}
+    with pytest.raises(UnrecoverableError, match="couldn't be read as an Excel workbook"):
+        asyncio.run(profile(SimpleNamespace(data=broken), "t"))
     missing = {
         "run_id": "r",
         "storage_key": "datasets/missing/x.csv",

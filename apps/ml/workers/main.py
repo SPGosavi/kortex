@@ -18,7 +18,7 @@ from pydantic import ValidationError
 
 from core.storage import ObjectStore, store_from_env
 from workers.contracts import PROFILE_QUEUE, TRAIN_QUEUE, ProfileJob, TrainJob
-from workers.jobs import handle_profile, handle_train
+from workers.jobs import UnreadableFileError, handle_profile, handle_train
 from workers.progress import ProgressPublisher, redis_cancel_checker, to_jsonable
 
 # Long enough that a slow Redis round-trip never loses the lock; renewal keeps
@@ -40,7 +40,7 @@ def make_profile_processor(store: ObjectStore):
             raise _unrecoverable(exc) from exc
         try:
             result = await asyncio.to_thread(handle_profile, payload, store)
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, UnreadableFileError) as exc:
             raise _unrecoverable(exc) from exc
         return to_jsonable(result.model_dump(mode="json"))
 
