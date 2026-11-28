@@ -24,7 +24,7 @@ without writing code.
 ## Local setup
 
 ```powershell
-cp .env.example .env
+cp .env.example .env      # then set BETTER_AUTH_SECRET (command in the file)
 pnpm install
 cd apps/ml; uv sync --all-extras; cd ../..
 ```
@@ -60,34 +60,47 @@ Four terminals (or three with Docker, which covers the first two):
 pnpm dev:db                                                   # 2. Postgres (PGlite)
 pnpm --filter @kortex/bff db:migrate                          #    once, and after schema changes
 cd apps/ml; uv run --env-file ../../.env python -m workers.main   # 3. Python workers
-pnpm --filter @kortex/bff dev                                 # 4. BFF on http://localhost:4000
+pnpm --filter @kortex/bff dev                                 # 4. BFF on http://localhost:4000/api
 ```
 
-Try it:
+Try it (until the web app exists, talk to the BFF directly; `TRUSTED_ORIGINS` in
+`.env.example` already allows `http://localhost:4000`):
 
 ```powershell
-$p = Invoke-RestMethod -Method Post localhost:4000/projects -ContentType application/json -Body '{"name":"Demo"}'
-curl.exe -F "file=@dataset/Iris.csv" "localhost:4000/projects/$($p.id)/data-sources"   # → status PROFILING, then READY
-# POST /data-sources/:id/runs {"targetColumn":"Species"} → GET /runs/:id/events streams the leaderboard
+$api = "http://localhost:4000/api"; $o = "Origin: http://localhost:4000"
+curl.exe -c jar.txt -H $o -X POST "$api/auth/sign-in/anonymous"          # guest session cookie
+$p = '{"name":"Demo"}' | curl.exe -b jar.txt -H $o -H "content-type: application/json" -d "@-" "$api/projects" | ConvertFrom-Json
+curl.exe -b jar.txt -H $o -F "file=@dataset/Iris.csv" "$api/projects/$($p.id)/data-sources"   # PROFILING → READY
+# POST $api/data-sources/:id/runs {"targetColumn":"Species"} → GET $api/runs/:id/events streams the leaderboard
 ```
 
-Bull Board (queue dashboard) is at http://localhost:4000/admin/queues.
+Bull Board (queue dashboard) is at http://localhost:4000/api/admin/queues for emails in `ADMIN_EMAILS`.
 
-### BFF API (Phase 2)
+### Auth
+
+[Better Auth](https://www.better-auth.com) runs inside the BFF at `/api/auth/*` (ADR-005):
+email/password, GitHub (set `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`), and **guest
+accounts** (`POST /api/auth/sign-in/anonymous`). A guest who signs up keeps their
+projects. Sessions are first-party `HttpOnly` cookies, because web and API share one
+origin. Every lookup is scoped to the signed-in user.
+
+For scripted testing only, `DEV_AUTH=true` lets an `x-dev-user: <email>` header stand in
+for a session (refused in production).
+
+### BFF API (all under `/api`)
 
 | Method & path | What |
 |---|---|
-| `GET/POST /projects` | List / create projects |
-| `GET/POST /projects/:id/data-sources` | List / upload (`multipart`, field `file`; `.csv`/`.xlsx`/`.xls`). Upload streams to storage and queues profiling. |
-| `GET /data-sources/:id` | Status (`PROFILING` → `READY`/`FAILED`), profile, leakage warnings |
-| `POST /data-sources/:id/runs` | Start training: `targetColumn`, optional `problemType`, `primaryMetric`, `recipe`, `cvFolds`, `timeBudgetSec` |
-| `GET /runs/:id` | Run + ranked candidates |
-| `GET /runs/:id/events` | SSE progress. Resumable via `Last-Event-ID`; ends with a terminal event or `run.snapshot` |
-| `POST /runs/:id/cancel` | Cancel a queued or running run |
-| `POST /runs/:id/candidates/:cid/select` | Pick the model (human-in-the-loop) |
-
-Auth is a dev stub for now (`DEV_AUTH=true`): every request is `DEV_USER_EMAIL`, or the
-email in an `x-dev-user` header. Every lookup is scoped to the caller.
+| `/api/auth/*` | Better Auth: `sign-up/email`, `sign-in/email`, `sign-in/social`, `sign-in/anonymous`, `sign-out`, `get-session`, … |
+| `GET /api/me` | Current user (`401` if signed out) |
+| `GET/POST /api/projects` | List / create projects |
+| `GET/POST /api/projects/:id/data-sources` | List / upload (`multipart`, field `file`; `.csv`/`.xlsx`/`.xls`). Upload streams to storage and queues profiling. |
+| `GET /api/data-sources/:id` | Status (`PROFILING` → `READY`/`FAILED`), profile, leakage warnings |
+| `POST /api/data-sources/:id/runs` | Start training: `targetColumn`, optional `problemType`, `primaryMetric`, `recipe`, `cvFolds`, `timeBudgetSec` |
+| `GET /api/runs/:id` | Run + ranked candidates |
+| `GET /api/runs/:id/events` | SSE progress. Resumable via `Last-Event-ID`; ends with a terminal event or `run.snapshot` |
+| `POST /api/runs/:id/cancel` | Cancel a queued or running run |
+| `POST /api/runs/:id/candidates/:cid/select` | Pick the model (human-in-the-loop) |
 
 ## Tests and checks
 
@@ -108,6 +121,14 @@ Set `REDIS_URL` if Redis isn't on `redis://localhost:6379`.
 
 ## Deployment
 
-- **Web:** Vercel (builds Next.js from the repo; no Docker involved).
-- **Everything else:** one Oracle Cloud Always Free VM running `docker-compose.yml`.
-- **Fallback:** local-only plus a demo video.
+One origin on one Oracle Cloud Always Free VM (ADR-005):
+
+```
+https://<domain>/        → Next.js
+https://<domain>/api/*   → BFF (Express + Better Auth)
+                           ↳ Redis · Postgres · Python workers (Docker network only)
+```
+
+[Caddy](https://caddyserver.com) (`infra/Caddyfile`) terminates HTTPS with automatic
+Let's Encrypt certificates and routes by path. Only ports 80/443 are exposed. Fallback:
+local-only plus a demo video.

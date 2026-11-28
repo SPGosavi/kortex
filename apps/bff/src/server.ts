@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { Redis } from "ioredis";
 import { pino } from "pino";
 
+import { createAuth } from "./auth/index.js";
 import { loadConfig } from "./config.js";
 import { createApp } from "./http/app.js";
 import { createQueueEvents, createQueues } from "./queues/queues.js";
@@ -10,7 +11,20 @@ import { createStore } from "./storage.js";
 
 async function main() {
   const config = loadConfig();
-  const logger = pino({ level: config.NODE_ENV === "production" ? "info" : "debug" });
+  const logger = pino({
+    level: config.NODE_ENV === "production" ? "info" : "debug",
+    // Never log credentials: session cookies would let anyone with log access
+    // impersonate the user.
+    redact: {
+      paths: [
+        "req.headers.cookie",
+        "req.headers.authorization",
+        'req.headers["x-dev-user"]',
+        'res.headers["set-cookie"]',
+      ],
+      censor: "[redacted]",
+    },
+  });
   const db = new PrismaClient();
   // ioredis reconnects on its own; without listeners it prints "Unhandled error event".
   let lastRedisLog = 0;
@@ -37,11 +51,18 @@ async function main() {
     redisUrl: config.REDIS_URL,
     logger,
     maxUploadBytes: config.MAX_UPLOAD_MB * 1024 * 1024,
-    devUserEmail: config.DEV_USER_EMAIL,
-    adminEmails: config.DEV_AUTH ? [config.DEV_USER_EMAIL, ...config.ADMIN_EMAILS] : config.ADMIN_EMAILS,
+    auth: createAuth(db, {
+      baseURL: config.PUBLIC_URL,
+      secret: config.BETTER_AUTH_SECRET,
+      trustedOrigins: config.TRUSTED_ORIGINS,
+      github: config.github,
+    }),
+    devAuth: config.DEV_AUTH,
+    adminEmails: config.ADMIN_EMAILS,
+    allowedOrigins: config.allowedOrigins,
   });
   const server = app.listen(config.PORT, () =>
-    logger.info(`kortex-bff listening on http://localhost:${config.PORT}`),
+    logger.info(`kortex-bff listening on http://localhost:${config.PORT}/api (public: ${config.PUBLIC_URL})`),
   );
 
   const shutdown = async () => {

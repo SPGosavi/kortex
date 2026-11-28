@@ -3,7 +3,7 @@ import type { RequestHandler } from "express";
 import { Redis } from "ioredis";
 import type { Logger } from "pino";
 
-import { requireUser } from "../auth.js";
+import { requireUser } from "../auth/index.js";
 import { isStreamId, isTerminalEvent, readRunEvents, streamKey } from "../queues/progress.js";
 import { runDto } from "./dto.js";
 import { HttpError } from "./errors.js";

@@ -23,6 +23,9 @@ jobs:
   web-and-bff:
     name: TypeScript & Prisma
     runs-on: ubuntu-latest
+    env:
+      # Prisma validate/generate only need a syntactically valid URL; nothing connects.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

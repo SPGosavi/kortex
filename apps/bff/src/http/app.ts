@@ -2,41 +2,67 @@ import { createBullBoard } from "@bull-board/api";
 import { BullMQAdapter } from "@bull-board/api/bullMQAdapter";
 import { ExpressAdapter } from "@bull-board/express";
 import { ContractError } from "@kortex/contracts";
+import { toNodeHandler } from "better-auth/node";
 import express, { type ErrorRequestHandler } from "express";
 import { pinoHttp } from "pino-http";
 import { ZodError } from "zod";
 
-import { devAuth, requireAdmin } from "../auth.js";
+import {
+  AUTH_BASE_PATH,
+  requireAdmin,
+  requireUser,
+  sameOriginWrites,
+  sessionAuth,
+  type Auth,
+} from "../auth/index.js";
 import { HttpError } from "./errors.js";
 import { apiRouter, type RouteDeps } from "./routes.js";
 
 export interface AppDeps extends RouteDeps {
-  devUserEmail: string;
+  auth: Auth;
+  devAuth: boolean;
   adminEmails: string[];
+  allowedOrigins: string[];
 }
 
+/**
+ * Everything lives under /api: in production Caddy serves the web app on `/` and
+ * proxies `/api/*` here, so the browser sees one origin (ADR-005).
+ */
 export function createApp(deps: AppDeps): express.Express {
   const app = express();
   app.disable("x-powered-by");
-  app.use(pinoHttp({ logger: deps.logger, autoLogging: { ignore: (req) => req.url === "/health" } }));
+  // Caddy in front (same host or Docker network): trust X-Forwarded-* from private addresses only.
+  app.set("trust proxy", "loopback, uniquelocal");
+  app.use(
+    pinoHttp({ logger: deps.logger, autoLogging: { ignore: (req) => req.url === "/api/health" } }),
+  );
 
-  app.get("/health", async (_req, res) => {
+  app.get("/api/health", async (_req, res) => {
     await Promise.all([deps.db.$queryRaw`SELECT 1`, deps.redis.ping()]);
     res.json({ status: "ok", service: "kortex-bff" });
   });
 
+  // Better Auth reads the raw body itself, so it goes before express.json().
+  app.all(`${AUTH_BASE_PATH}/*splat`, toNodeHandler(deps.auth));
+
   app.use(express.json({ limit: "1mb" }));
-  app.use(devAuth(deps.db, deps.devUserEmail));
+  app.use(sameOriginWrites(deps.allowedOrigins));
+  app.use(sessionAuth(deps.auth, deps.db, deps.devAuth));
+
+  app.get("/api/me", (req, res) => {
+    res.json(requireUser(req));
+  });
 
   const board = new ExpressAdapter();
-  board.setBasePath("/admin/queues");
+  board.setBasePath("/api/admin/queues");
   createBullBoard({
     queues: [new BullMQAdapter(deps.queues.profile), new BullMQAdapter(deps.queues.train)],
     serverAdapter: board,
   });
-  app.use("/admin/queues", requireAdmin(deps.adminEmails), board.getRouter());
+  app.use("/api/admin/queues", requireAdmin(deps.adminEmails), board.getRouter());
 
-  app.use(apiRouter(deps));
+  app.use("/api", apiRouter(deps));
 
   app.use((_req, _res, next) => next(new HttpError(404, "Not found")));
   app.use(errorHandler);

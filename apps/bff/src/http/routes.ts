@@ -6,7 +6,7 @@ import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { z } from "zod";
 
-import { requireUser } from "../auth.js";
+import { requireUser } from "../auth/index.js";
 import { cancelKey } from "../queues/progress.js";
 import type { Queues } from "../queues/queues.js";
 import { enqueueProfile, enqueueTrain } from "../services/pipeline.js";

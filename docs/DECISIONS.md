@@ -20,7 +20,7 @@ This log documents the key architectural decisions made while turning the legacy
 
 - **Status:** Accepted (2026-11-28)
 - **Context:** Kortex needs streaming multipart file uploads to S3/R2, hundreds of concurrent long-lived SSE connections for live leaderboard updates, multi-step job orchestration, and token-by-token LLM streaming.
-- **Decision:** Introduce a TypeScript Node.js Backend-for-Frontend (`apps/bff`) using Express 5, BullMQ, Redis pub/sub, and Auth.js, leaving Python (`apps/ml`) dedicated to compute.
+- **Decision:** Introduce a TypeScript Node.js Backend-for-Frontend (`apps/bff`) using Express 5, BullMQ, Redis pub/sub, and Auth.js, leaving Python (`apps/ml`) dedicated to compute. *(Auth.js replaced by Better Auth, see ADR-005.)*
 - **Consequences:**
   - `model.fit()` in Python holds the GIL; isolating SSE fan-out, streaming uploads, and LLM proxying in Node prevents compute jobs from stalling realtime connections.
   - BullMQ provides retries, backoff, dead-letter queues, and resumable `Last-Event-ID` SSE replay via Redis. *(Refined by ADR-004: progress moves from pub/sub to Redis Streams, and BullMQ is shared with Python.)*
@@ -67,3 +67,27 @@ This log documents the key architectural decisions made while turning the legacy
   - **Contracts are generated, not hand-written:** Pydantic → `packages/contracts/schema/contracts.schema.json` → TS types (`json-schema-to-typescript`) + runtime validation (Ajv) on both enqueue and result. A Python test and a CI step fail on drift.
   - **No FlowProducer:** profiling is enqueued at upload, and starting a run requires the data source to be `READY` (409 otherwise), so there's no parent/child dependency to express.
   - Bad input (invalid payload, missing file, unknown target column) raises BullMQ's `UnrecoverableError`, so it fails once instead of burning retries.
+
+---
+
+## ADR-005: Better Auth in the BFF, Web + API on One Origin (Oracle VM behind Caddy)
+
+- **Status:** Accepted (2026-11-28). Supersedes the Auth.js and Vercel parts of ADR-002 and the plan's "Vercel for web" deployment.
+- **Context:**
+  - Auth.js, the original choice, now announces that it *"is now part of Better Auth"* and points new projects to a migration guide. Starting on it means building on a library its maintainers are moving away from.
+  - Clerk requires *"a domain you own"* for production instances, which breaks the $0 budget.
+  - With web on Vercel (`*.vercel.app`) and the API on the Oracle VM (`*.duckdns.org`), every request is cross-site. Cookie sessions then need `SameSite=None`, which Safari blocks by default, or bearer tokens held in JavaScript plus CORS, plus a workaround for `EventSource`, which can't send an `Authorization` header. The author already shipped that pattern (Vercel + Render, token auth) in a previous project; this one deliberately tries the other approach.
+- **Decision:**
+  - **Better Auth**, mounted inside the Express BFF at `/api/auth/*` (Prisma adapter, same Postgres). Enabled: email/password, GitHub OAuth (when `GITHUB_CLIENT_ID`/`SECRET` are set), and the **anonymous plugin** for "Try it as a guest". When a guest signs up, `onLinkAccount` moves their projects to the new account.
+  - **One origin.** Production: Caddy on the Oracle VM serves `https://<domain>/` → Next.js and `https://<domain>/api/*` → BFF (`infra/Caddyfile`). Development: the Next.js dev server proxies `/api` to the BFF. Every BFF route lives under `/api`.
+  - **Sessions are first-party, `HttpOnly`, `SameSite=Lax` cookies.** There's no CORS and there are no tokens in JavaScript. SSE uses the same cookie.
+  - **CSRF:** `SameSite=Lax`, plus `sameOriginWrites`, which rejects state-changing requests whose `Origin` isn't `PUBLIC_URL` or `TRUSTED_ORIGINS`. Better Auth also checks `Origin` on its own endpoints.
+  - **Rate limiting** reads the client IP from `X-Forwarded-For`. That's safe only because the BFF is reachable solely through Caddy, which overwrites the header for untrusted clients.
+  - The dev stub survives as an opt-in testing shortcut (`DEV_AUTH=true` + `x-dev-user` header). `loadConfig` refuses it in production, and also refuses a non-https `PUBLIC_URL` there.
+  - The request logger redacts `cookie`, `authorization`, `x-dev-user`, and `set-cookie`.
+- **Consequences:**
+  - The simplest auth model possible: cookies just work in every browser, including Safari.
+  - Live progress and 100 MB uploads go straight from Caddy to the BFF, with no serverless proxy limits in between. Verified end to end through Caddy: guest sign-in → upload → profile → train, with SSE events arriving as they happen.
+  - The VM hosts the web app too (roughly 300 MB more RAM out of 12 GB). Vercel's preview deploys and global CDN are given up. Vercel can still host previews later, pointed at a staging API.
+  - Users live in the existing `User` table (Better Auth's fields were added: `emailVerified`, `image`, `isAnonymous`, plus `Session`, `Account`, and `Verification` tables in migration `0003_better_auth`). The Better Auth CLI wants to `@@map` tables to lowercase names; those lines are removed so existing tables aren't renamed.
+  - Guests can start training runs, so per-user quotas (Phase 2 "rate limiting & quotas") matter more before going public.
