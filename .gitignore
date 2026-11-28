@@ -147,6 +147,9 @@ blob-report/
 minio-data/
 pgdata/
 redis-data/
+# Docker-free dev: downloaded binaries + local data (scripts/dev/redis.ps1, LOCAL_STORAGE_DIR)
+.devtools/
+.data/
 
 # ─── Editors & OS ─────────────────────────────────────────────────────────────
 .vscode/*
