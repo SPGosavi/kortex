@@ -3,7 +3,7 @@
 Upload a spreadsheet, get a working prediction model, and understand why it works,
 without writing code.
 
-> Work in progress. Architecture and decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+> Work in progress. Architecture and decisions: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## Repository layout
 
@@ -94,7 +94,8 @@ panels, amber for what *you* act on, cool blue for what Kortex *measured*). Scre
 | `/sign-in` | Try it as a guest, sign in, create an account, GitHub (when configured) |
 | `/projects` | Your projects; the empty state opens a sample dataset in one click |
 | `/projects/:id` | Connect: upload with live progress, or add a sample; data sources refresh while profiling |
-| `/data-sources/:id` | Profile: rows, columns, duplicates; columns to check before training; likely targets; one row per column |
+| `/data-sources/:id` | Profile, Clean (AI-suggested + manual recipe timeline), Explore (heatmap & target plots), and Train |
+| `/runs/:id` | Live SSE leaderboard, Compare (human-in-the-loop selection, feature importance, AI narration), Predict (single + batch CSV), and Export |
 
 The **Simple / Learn** switch in the top bar changes how much each screen explains:
 plain-word types and essentials in Simple, inferred dtypes, histograms, statistics and
@@ -158,5 +159,8 @@ https://<domain>/api/*   → BFF (Express + Better Auth)
 ```
 
 [Caddy](https://caddyserver.com) (`infra/Caddyfile`) terminates HTTPS with automatic
-Let's Encrypt certificates and routes by path. Only ports 80/443 are exposed. Fallback:
-local-only plus a demo video.
+Let's Encrypt certificates and routes by path. Only ports 80/443 are exposed.
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
