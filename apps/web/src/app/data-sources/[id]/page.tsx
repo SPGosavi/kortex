@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { AiNarration } from "@/components/AiNarration";
 import { AppShell } from "@/components/AppShell";
 import {
   buildInitialPendingSteps,
@@ -125,6 +126,13 @@ function Profile({ ds }: { ds: DataSource }) {
 
       {tab === "profile" && (
         <>
+          <div className="region">
+            <AiNarration
+              label="Summarize dataset"
+              payload={{ kind: "dataset", dataSourceId: ds.id }}
+            />
+          </div>
+
           {warnings.length > 0 && <Warnings warnings={warnings} />}
 
           {suggestions.length > 0 && (

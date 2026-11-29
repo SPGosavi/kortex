@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { AiNarration } from "@/components/AiNarration";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { formatCount, formatNumber } from "@/lib/format";
 import { type Mode } from "@/lib/mode";
@@ -424,6 +425,20 @@ export function ExploreTab({
             </table>
           </div>
         )}
+        {cols.length >= 2 && (
+          <div className="gap-above">
+            <AiNarration
+              compact
+              label="Explain this"
+              payload={{
+                kind: "chart",
+                dataSourceId,
+                chartTitle: "Correlation heatmap",
+                chartData: correlation,
+              }}
+            />
+          </div>
+        )}
       </section>
 
       {target_relations.length > 0 && (
@@ -459,6 +474,18 @@ export function ExploreTab({
                 )}
               </div>
             ))}
+          </div>
+          <div className="gap-above">
+            <AiNarration
+              compact
+              label="Explain this"
+              payload={{
+                kind: "chart",
+                dataSourceId,
+                chartTitle: `Relationship to ${targetColumn}`,
+                chartData: { target_column: targetColumn, target_relations },
+              }}
+            />
           </div>
         </section>
       )}

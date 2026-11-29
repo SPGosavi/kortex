@@ -14,6 +14,7 @@ import type { Queues } from "../queues/queues.js";
 import { enqueueProfile, enqueueTrain } from "../services/pipeline.js";
 import { findSample, listSamples, openSample } from "../samples.js";
 import { datasetKey, type ObjectStore } from "../storage.js";
+import { aiRouter } from "./aiRoutes.js";
 import { dataSourceDto, dataSourceSummaryDto, projectDto, runDto } from "./dto.js";
 import { HttpError, notFound } from "./errors.js";
 import { ownedDataSource, ownedProject, ownedRun } from "./ownership.js";
@@ -439,6 +440,8 @@ export function apiRouter(deps: RouteDeps): Router {
     res.setHeader("Content-Disposition", `attachment; filename="${safeName}.joblib"`);
     res.send(bytes);
   });
+
+  r.use(aiRouter(deps));
 
   return r;
 }

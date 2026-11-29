@@ -19,8 +19,23 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/me"), staleTime: 60_000 });
 }
 
+interface AiUsage {
+  aiTokensUsed: number;
+  totalCostCents: number;
+  interactions: number;
+}
+
+export function useAiUsage() {
+  return useQuery({
+    queryKey: ["ai", "usage"],
+    queryFn: () => api.get<AiUsage>("/ai/usage"),
+    staleTime: 30_000,
+  });
+}
+
 export function AppShell({ crumbs = [], children }: { crumbs?: Crumb[]; children: ReactNode }) {
   const me = useMe();
+  const usage = useAiUsage();
   return (
     <>
       <header className="topbar">
@@ -46,6 +61,14 @@ export function AppShell({ crumbs = [], children }: { crumbs?: Crumb[]; children
             </nav>
           )}
           <div className="topbar__end">
+            {usage.data && (
+              <span
+                className="measured ai-meter"
+                title={`${usage.data.interactions} AI call(s), $${(usage.data.totalCostCents / 100).toFixed(4)} estimated`}
+              >
+                {usage.data.aiTokensUsed.toLocaleString("en-US")} tok · ${(usage.data.totalCostCents / 100).toFixed(3)}
+              </span>
+            )}
             <ModeSwitch />
             <Account me={me.data} />
           </div>
