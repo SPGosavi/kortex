@@ -169,6 +169,7 @@ function Profile({ ds }: { ds: DataSource }) {
       {tab === "clean" && (
         <CleanTab
           dataSourceId={ds.id}
+          targetColumn={selectedTarget || defaultTarget}
           columns={profile.columns}
           steps={steps}
           onStepsChange={setSteps}

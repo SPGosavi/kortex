@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { streamNarration } from "../ai/service.js";
+import { suggestCleaningRecipe } from "../ai/suggest.js";
 import { requireUser } from "../auth/index.js";
 import { HttpError } from "./errors.js";
 import { ownedDataSource, ownedRun } from "./ownership.js";
@@ -143,6 +144,60 @@ export function aiRouter(deps: RouteDeps): Router {
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
     }
     res.end();
+  });
+
+  const SuggestRecipeBody = z.object({
+    dataSourceId: z.string().min(1),
+    targetColumn: z.string().min(1).optional(),
+    existingSteps: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
+  });
+
+  r.post("/ai/suggest-recipe", async (req, res) => {
+    const user = requireUser(req);
+    const body = SuggestRecipeBody.parse(req.body);
+    const ds = await ownedDataSource(db, user.id, body.dataSourceId);
+    if (ds.status !== "READY" || !ds.profile) {
+      throw new HttpError(409, "Data source must be profiled before suggesting steps");
+    }
+    const profile = ds.profile as Record<string, unknown>;
+    const rawCols = Array.isArray(profile.columns) ? (profile.columns as Record<string, unknown>[]) : [];
+    const columns = rawCols.map((c) => String(c.name));
+    const profileSummary = {
+      row_count: profile.row_count,
+      column_count: profile.column_count,
+      duplicate_rows: profile.duplicate_rows,
+      columns: rawCols.slice(0, 35).map((c) => ({
+        name: c.name,
+        semantic_type: c.semantic_type,
+        null_pct: c.null_pct,
+        unique_count: c.unique_count,
+        sample_values: Array.isArray(c.sample_values) ? c.sample_values.slice(0, 4) : [],
+      })),
+    };
+
+    const result = await suggestCleaningRecipe({
+      db,
+      logger,
+      userId: user.id,
+      columns,
+      targetColumn: body.targetColumn ?? null,
+      profileSummary,
+      leakageWarnings: ds.leakageWarnings ?? [],
+      existingSteps: body.existingSteps,
+    });
+    res.json(result);
+  });
+
+  const FeedbackBody = z.object({ accepted: z.boolean() });
+
+  r.post("/ai/interactions/:id/feedback", async (req, res) => {
+    const user = requireUser(req);
+    const { accepted } = FeedbackBody.parse(req.body);
+    await db.aiInteraction.updateMany({
+      where: { id: String(req.params.id), userId: user.id },
+      data: { accepted },
+    });
+    res.json({ ok: true });
   });
 
   return r;

@@ -1,9 +1,11 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { AiNarration } from "@/components/AiNarration";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
+import { api } from "@/lib/api";
 import { formatCount, formatNumber } from "@/lib/format";
 import { type Mode } from "@/lib/mode";
 import { useDatasetExplore, useDatasetPreview } from "@/lib/queries";
@@ -61,8 +63,37 @@ function describeStep(step: RecipeStepItem): string {
   }
 }
 
+function compileStepCode(step: RecipeStepItem): string {
+  const cols = JSON.stringify(step.columns ?? []);
+  switch (step.op) {
+    case "drop_columns":
+      return `df = df.drop(columns=${cols}, errors="ignore")`;
+    case "drop_rows_na":
+      return `df = df.dropna(subset=${step.columns ? cols : "None"}, how=${JSON.stringify(step.how ?? "any")})`;
+    case "drop_duplicates":
+      return "df = df.drop_duplicates()";
+    case "coerce_numeric":
+      return `StepTransformer(CoerceNumericStep(columns=${cols}, strip_pattern=${JSON.stringify(step.strip_pattern ?? "auto")}))`;
+    case "coerce_datetime":
+      return `StepTransformer(CoerceDatetimeStep(columns=${cols}))`;
+    case "impute":
+      return `SimpleImputer(strategy=${JSON.stringify(step.strategy ?? "median")})  # columns=${cols}`;
+    case "encode":
+      return step.method === "ordinal"
+        ? `OrdinalEncoder(handle_unknown="use_encoded_value")  # columns=${cols}`
+        : `OneHotEncoder(handle_unknown="ignore")  # columns=${cols}`;
+    case "scale":
+      return `StandardScaler()  # method=${JSON.stringify(step.method ?? "standard")}, columns=${cols}`;
+    case "clip_outliers":
+      return `StepTransformer(ClipOutliersStep(columns=${cols}, method=${JSON.stringify(step.method ?? "iqr")}))`;
+    default:
+      return `StepTransformer(${step.op})`;
+  }
+}
+
 export function CleanTab({
   dataSourceId,
+  targetColumn,
   columns,
   steps,
   onStepsChange,
@@ -71,6 +102,7 @@ export function CleanTab({
   mode,
 }: {
   dataSourceId: string;
+  targetColumn?: string;
   columns: ColumnProfile[];
   steps: RecipeStepItem[];
   onStepsChange: (next: RecipeStepItem[]) => void;
@@ -78,12 +110,40 @@ export function CleanTab({
   onPendingChange: (next: RecipeStepItem[]) => void;
   mode: Mode;
 }) {
+  const qc = useQueryClient();
   const preview = useDatasetPreview(dataSourceId);
   const [undoStack, setUndoStack] = useState<RecipeStepItem[][]>([]);
   const [op, setOp] = useState("drop_columns");
   const [col, setCol] = useState(columns[0]?.name ?? "");
   const [strategy, setStrategy] = useState("median");
   const [showBefore, setShowBefore] = useState(false);
+  const [lastInteractionId, setLastInteractionId] = useState<string | null>(null);
+
+  const suggest = useMutation({
+    mutationFn: () =>
+      api.post<{ interactionId: string | null; steps: RecipeStepItem[]; rejectedCount: number }>(
+        "/ai/suggest-recipe",
+        {
+          dataSourceId,
+          targetColumn: targetColumn || undefined,
+          existingSteps: steps,
+        },
+      ),
+    onSuccess: (data) => {
+      setLastInteractionId(data.interactionId);
+      const existingIds = new Set([...steps, ...pendingSteps].map((s) => s.id));
+      const fresh = data.steps.filter((s) => !existingIds.has(s.id));
+      if (fresh.length > 0) {
+        onPendingChange([...pendingSteps, ...fresh]);
+      }
+      void qc.invalidateQueries({ queryKey: ["ai", "usage"] });
+    },
+  });
+
+  const sendFeedback = (accepted: boolean) => {
+    if (!lastInteractionId) return;
+    void api.post(`/ai/interactions/${lastInteractionId}/feedback`, { accepted }).catch(() => {});
+  };
 
   const commit = (next: RecipeStepItem[]) => {
     setUndoStack((u) => [...u.slice(-14), steps]);
@@ -129,10 +189,19 @@ export function CleanTab({
   const acceptPending = (item: RecipeStepItem) => {
     onPendingChange(pendingSteps.filter((p) => p.id !== item.id));
     commit([...steps, item]);
+    sendFeedback(true);
+  };
+
+  const acceptAllPending = () => {
+    if (pendingSteps.length === 0) return;
+    commit([...steps, ...pendingSteps]);
+    onPendingChange([]);
+    sendFeedback(true);
   };
 
   const rejectPending = (id: string) => {
     onPendingChange(pendingSteps.filter((p) => p.id !== id));
+    sendFeedback(false);
   };
 
   const runPreview = () => {
@@ -147,8 +216,13 @@ export function CleanTab({
       {pendingSteps.length > 0 && (
         <section className="panel panel__body gap-below" aria-label="Suggested cleaning steps">
           <div className="region__head">
-            <h2>Suggested steps</h2>
-            <p>Review before applying. Nothing runs automatically.</p>
+            <div>
+              <h2>Suggested steps</h2>
+              <p>Review before applying. Nothing runs automatically.</p>
+            </div>
+            <button type="button" className="btn btn--primary" onClick={acceptAllPending}>
+              Accept all safe ({pendingSteps.length})
+            </button>
           </div>
           <ul className="step-list">
             {pendingSteps.map((p) => (
@@ -156,6 +230,7 @@ export function CleanTab({
                 <div>
                   <span className="table__name">{describeStep(p)}</span>
                   {p.reason && <span className="table__sub">{p.reason}</span>}
+                  {mode === "learn" && <code className="table__sub measured">{compileStepCode(p)}</code>}
                 </div>
                 <div className="train-form__actions">
                   <button type="button" className="btn btn--primary" onClick={() => acceptPending(p)}>
@@ -227,6 +302,16 @@ export function CleanTab({
           <button type="button" className="btn" onClick={addStep}>
             Add step
           </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => suggest.mutate()}
+            disabled={suggest.isPending}
+            aria-busy={suggest.isPending}
+          >
+            {suggest.isPending && <Spinner />}
+            Suggest cleaning steps (AI)
+          </button>
           <button type="button" className="btn btn--primary" onClick={runPreview} disabled={preview.isPending}>
             {preview.isPending && <Spinner />}
             Preview changes
@@ -236,20 +321,29 @@ export function CleanTab({
           </button>
         </div>
 
+        {suggest.isError && (
+          <p className="field__help field__help--error gap-above" role="alert">
+            {suggest.error.message}
+          </p>
+        )}
+
         {steps.length > 0 && (
           <ul className="step-list gap-above">
             {steps.map((s, idx) => (
               <li key={s.id} className="step-item">
-                <label className="step-item__check">
-                  <input
-                    type="checkbox"
-                    checked={s.enabled}
-                    onChange={() =>
-                      commit(steps.map((item) => (item.id === s.id ? { ...item, enabled: !item.enabled } : item)))
-                    }
-                  />
-                  <span className={s.enabled ? "table__name" : "measured"}>{describeStep(s)}</span>
-                </label>
+                <div>
+                  <label className="step-item__check">
+                    <input
+                      type="checkbox"
+                      checked={s.enabled}
+                      onChange={() =>
+                        commit(steps.map((item) => (item.id === s.id ? { ...item, enabled: !item.enabled } : item)))
+                      }
+                    />
+                    <span className={s.enabled ? "table__name" : "measured"}>{describeStep(s)}</span>
+                  </label>
+                  {mode === "learn" && <code className="table__sub measured">{compileStepCode(s)}</code>}
+                </div>
                 <div className="train-form__actions">
                   <button type="button" className="btn btn--quiet" onClick={() => move(idx, -1)} disabled={idx === 0}>
                     Up
