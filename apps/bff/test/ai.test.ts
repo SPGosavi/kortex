@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { estimateCostCents, resolveModel } from "../src/ai/gateway.js";
 import { buildPrompt, PROMPT_VERSIONS } from "../src/ai/prompts.js";
 import { contentHash } from "../src/ai/service.js";
+import { applySuggestionGuardrails } from "../src/ai/suggest.js";
 
 describe("AI narration helpers", () => {
   it("builds versioned prompts tailored to Simple vs Learn mode", () => {
@@ -31,5 +32,26 @@ describe("AI narration helpers", () => {
     expect(() => resolveModel({ LLM_PROVIDER: "gemini" } as NodeJS.ProcessEnv)).toThrow(
       /not configured|isn't configured/i,
     );
+  });
+
+  it("enforces recipe suggestion guardrails (no target drop, <=30% drops, max steps)", () => {
+    const columns = ["id", "a", "b", "c", "d", "e", "f", "g", "h", "churn"];
+    // 10 columns -> max 3 drops (30%)
+    const res = applySuggestionGuardrails({
+      columns,
+      targetColumn: "churn",
+      rawSteps: [
+        { op: "drop_columns", columns: ["churn"], reason: "Attempt to drop target" },
+        { op: "drop_columns", columns: ["id", "a"], reason: "Drop ID and noisy column" },
+        { op: "drop_columns", columns: ["b", "c"], reason: "Exceeds 30% drop limit" },
+        { op: "impute", columns: ["d", "nonexistent"], strategy: "median", reason: "Fill missing d" },
+      ],
+    });
+    expect(res.steps).toHaveLength(2);
+    expect(res.steps[0].op).toBe("drop_columns");
+    expect(res.steps[0].columns).toEqual(["id", "a"]);
+    expect(res.steps[1].op).toBe("impute");
+    expect(res.steps[1].columns).toEqual(["d"]);
+    expect(res.rejectedCount).toBe(2);
   });
 });
