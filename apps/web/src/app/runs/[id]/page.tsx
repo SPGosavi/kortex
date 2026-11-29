@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { AiNarration, LearnDeepDive } from "@/components/AiNarration";
 import { AppShell } from "@/components/AppShell";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { formatNumber, formatPct, formatWhen } from "@/lib/format";
@@ -397,6 +398,12 @@ function CompareView({ run, mode }: { run: TrainingRun; mode: Mode }) {
       {run.featureImportance && run.featureImportance.length > 0 && (
         <FeatureImportanceSection items={run.featureImportance} mode={mode} />
       )}
+
+      <section className="region" aria-label="AI results summary">
+        <AiNarration label="Explain results" payload={{ kind: "results", runId: run.id }} />
+      </section>
+
+      {mode === "learn" && <LearnDeepDive runId={run.id} />}
     </>
   );
 }

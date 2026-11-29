@@ -16,6 +16,8 @@
     "auth:schema": "pnpm dlx auth@latest generate --config src/auth/cli.ts --output prisma/schema.prisma"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.128",
+    "@ai-sdk/groq": "^4.0.88",
     "@better-auth/prisma-adapter": "1.7.29",
     "@bull-board/api": "9.14.0",
     "@bull-board/express": "9.14.0",
@@ -23,6 +25,7 @@
     "@kortex/contracts": "workspace:^",
     "@kortex/types": "workspace:*",
     "@prisma/client": "^6.1.0",
+    "ai": "^7.0.184",
     "better-auth": "1.7.29",
     "bullmq": "^6.7.10",
     "busboy": "1.6.0",
