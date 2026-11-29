@@ -7,6 +7,7 @@ from contextlib import suppress
 from typing import Annotated, Any
 
 import joblib
+import openpyxl
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -203,3 +204,161 @@ def predict_rows(req: PredictRequest) -> dict[str, Any]:
             ]
 
     return {"predictions": predictions, "probabilities": probabilities}
+
+
+def _load_stored_dataframe(storage_key: str, filename: str, sheet_name: str | None) -> pd.DataFrame:
+    store = store_from_env()
+    try:
+        raw = store.get_bytes(storage_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Dataset file not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _parse_upload(filename, raw, sheet_name=sheet_name)
+
+
+def _df_records(df: pd.DataFrame, limit: int) -> list[dict[str, Any]]:
+    head = df.head(limit)
+    return head.where(head.notna(), None).to_dict(orient="records")
+
+
+@app.post("/sheets")
+async def list_excel_sheets(file: Annotated[UploadFile, File()]) -> dict[str, list[str]]:
+    raw = await file.read()
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        sheets = list(wb.sheetnames)
+        wb.close()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read Excel sheets: {exc}") from exc
+    return {"sheets": sheets}
+
+
+class DatasetPreviewRequest(BaseModel):
+    storage_key: str
+    filename: str
+    sheet_name: str | None = None
+    recipe: Recipe | None = None
+    limit: int = 25
+
+
+@app.post("/dataset/preview")
+def preview_dataset(req: DatasetPreviewRequest) -> dict[str, Any]:
+    df = _load_stored_dataframe(req.storage_key, req.filename, req.sheet_name)
+    before_columns = [str(c) for c in df.columns]
+    before_row_count = len(df)
+    before_rows = _df_records(df, req.limit)
+
+    if req.recipe is None or not req.recipe.steps:
+        return {
+            "before_columns": before_columns,
+            "before_row_count": before_row_count,
+            "before_rows": before_rows,
+            "after_columns": before_columns,
+            "after_row_count": before_row_count,
+            "after_rows": before_rows,
+            "issues": [],
+        }
+
+    issues = req.recipe.validate_against_dataset(columns=before_columns)
+    errors = [i for i in issues if i.severity == "error"]
+    if errors:
+        return {
+            "before_columns": before_columns,
+            "before_row_count": before_row_count,
+            "before_rows": before_rows,
+            "after_columns": before_columns,
+            "after_row_count": before_row_count,
+            "after_rows": before_rows,
+            "issues": [i.model_dump() for i in issues],
+        }
+
+    out = apply_reshape_steps(df, req.recipe)
+    for step in req.recipe.transform_steps:
+        state = fit_step(out, step)
+        out = transform_step(out, step, state)
+
+    return {
+        "before_columns": before_columns,
+        "before_row_count": before_row_count,
+        "before_rows": before_rows,
+        "after_columns": [str(c) for c in out.columns],
+        "after_row_count": len(out),
+        "after_rows": _df_records(out, req.limit),
+        "issues": [i.model_dump() for i in issues],
+    }
+
+
+class DatasetExploreRequest(BaseModel):
+    storage_key: str
+    filename: str
+    sheet_name: str | None = None
+    target_column: str | None = None
+    recipe: Recipe | None = None
+
+
+@app.post("/dataset/explore")
+def explore_dataset(req: DatasetExploreRequest) -> dict[str, Any]:
+    df = _load_stored_dataframe(req.storage_key, req.filename, req.sheet_name)
+    if req.recipe and req.recipe.steps:
+        issues = req.recipe.validate_against_dataset(columns=[str(c) for c in df.columns])
+        if not any(i.severity == "error" for i in issues):
+            df = apply_reshape_steps(df, req.recipe)
+            for step in req.recipe.transform_steps:
+                state = fit_step(df, step)
+                df = transform_step(df, step, state)
+
+    num_cols = [str(c) for c in df.select_dtypes(include="number").columns][:12]
+    correlation: dict[str, Any] = {"columns": [], "matrix": []}
+    if len(num_cols) >= 2:
+        corr_df = df[num_cols].corr().fillna(0.0)
+        correlation = {
+            "columns": num_cols,
+            "matrix": [[round(float(v), 3) for v in row] for row in corr_df.to_numpy()],
+        }
+
+    target_relations: list[dict[str, Any]] = []
+    if req.target_column and req.target_column in df.columns:
+        target_s = df[req.target_column]
+        is_num_target = pd.api.types.is_numeric_dtype(target_s) and target_s.nunique(dropna=True) > 15
+        for col in num_cols:
+            if col == req.target_column:
+                continue
+            if is_num_target:
+                val = df[[col, req.target_column]].corr().iloc[0, 1]
+                score = 0.0 if pd.isna(val) else float(val)
+                target_relations.append(
+                    {
+                        "column": col,
+                        "kind": "correlation",
+                        "score": round(score, 3),
+                        "groups": [],
+                    }
+                )
+            else:
+                grouped = (
+                    df[[col, req.target_column]]
+                    .dropna()
+                    .groupby(req.target_column, observed=True)[col]
+                    .mean()
+                    .head(8)
+                )
+                target_relations.append(
+                    {
+                        "column": col,
+                        "kind": "group_mean",
+                        "score": None,
+                        "groups": [
+                            {"label": str(k), "value": round(float(v), 3)}
+                            for k, v in grouped.items()
+                        ],
+                    }
+                )
+            if len(target_relations) >= 6:
+                break
+
+    return {
+        "correlation": correlation,
+        "target_column": req.target_column,
+        "target_relations": target_relations,
+    }

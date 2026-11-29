@@ -44,7 +44,7 @@ def test_generate_export_bundle_produces_valid_code_and_notebook():
         feature_names=["tenure", "monthly_price"],
         problem_type="classification",
     )
-    assert set(bundle) == {"predict.py", "pipeline.ipynb", "requirements.txt", "README.md"}
+    assert set(bundle) == {"predict.py", "pipeline.ipynb", "requirements.txt", "README.md", "Dockerfile"}
     # Valid Python syntax
     ast.parse(bundle["predict.py"])
     # Valid nbformat 4 JSON

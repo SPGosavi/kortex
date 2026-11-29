@@ -5,6 +5,12 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
+import {
+  buildInitialPendingSteps,
+  CleanTab,
+  ExploreTab,
+  type RecipeStepItem,
+} from "@/components/CleanExploreTabs";
 import { Histogram } from "@/components/Histogram";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { asSentence, formatBytes, formatCount, formatNumber, formatPct, formatWhen, SEMANTIC_LABEL } from "@/lib/format";
@@ -76,6 +82,11 @@ function Profile({ ds }: { ds: DataSource }) {
     profile.columns[0]?.name ??
     "";
   const [selectedTarget, setSelectedTarget] = useState(defaultTarget);
+  const [tab, setTab] = useState<"profile" | "clean" | "explore" | "train">("profile");
+  const [steps, setSteps] = useState<RecipeStepItem[]>([]);
+  const [pendingSteps, setPendingSteps] = useState<RecipeStepItem[]>(() =>
+    buildInitialPendingSteps(warnings),
+  );
 
   useEffect(() => {
     if (!selectedTarget && defaultTarget) setSelectedTarget(defaultTarget);
@@ -83,7 +94,7 @@ function Profile({ ds }: { ds: DataSource }) {
 
   const pickTarget = (col: string) => {
     setSelectedTarget(col);
-    document.getElementById("train-head")?.scrollIntoView({ behavior: "smooth" });
+    setTab("train");
   };
 
   return (
@@ -97,45 +108,87 @@ function Profile({ ds }: { ds: DataSource }) {
         <Reading label="File size" value={formatBytes(ds.sizeBytes)} />
       </dl>
 
-      {warnings.length > 0 && <Warnings warnings={warnings} />}
+      <div className="tabs region" role="tablist" aria-label="Dataset workflow">
+        <button type="button" role="tab" aria-selected={tab === "profile"} onClick={() => setTab("profile")}>
+          Profile
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "clean"} onClick={() => setTab("clean")}>
+          Clean{steps.length > 0 ? ` (${steps.length})` : ""}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "explore"} onClick={() => setTab("explore")}>
+          Explore
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "train"} onClick={() => setTab("train")}>
+          Train
+        </button>
+      </div>
 
-      {suggestions.length > 0 && (
-        <Targets suggestions={suggestions} mode={mode} selectedTarget={selectedTarget} onPick={pickTarget} />
+      {tab === "profile" && (
+        <>
+          {warnings.length > 0 && <Warnings warnings={warnings} />}
+
+          {suggestions.length > 0 && (
+            <Targets suggestions={suggestions} mode={mode} selectedTarget={selectedTarget} onPick={pickTarget} />
+          )}
+
+          <section className="region" aria-labelledby="columns-head">
+            <div className="region__head">
+              <h2 id="columns-head">Columns</h2>
+              <p>{mode === "learn" ? "Types are inferred from the values, not the header." : "What Kortex found in each column."}</p>
+            </div>
+            <div className="table-wrap">
+              <table className="table table--stack">
+                <thead>
+                  <tr>
+                    <th scope="col">Column</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Missing</th>
+                    <th scope="col" className="num">Distinct</th>
+                    <th scope="col">Values</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profile.columns.map((c) => (
+                    <ColumnRow key={c.name} column={c} warning={warnedColumns.get(c.name)} mode={mode} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       )}
 
-      <TrainSection
-        dataSourceId={ds.id}
-        columns={profile.columns}
-        suggestions={suggestions}
-        targetColumn={selectedTarget || defaultTarget}
-        onTargetChange={setSelectedTarget}
-        mode={mode}
-      />
+      {tab === "clean" && (
+        <CleanTab
+          dataSourceId={ds.id}
+          columns={profile.columns}
+          steps={steps}
+          onStepsChange={setSteps}
+          pendingSteps={pendingSteps}
+          onPendingChange={setPendingSteps}
+          mode={mode}
+        />
+      )}
 
-      <section className="region" aria-labelledby="columns-head">
-        <div className="region__head">
-          <h2 id="columns-head">Columns</h2>
-          <p>{mode === "learn" ? "Types are inferred from the values, not the header." : "What Kortex found in each column."}</p>
-        </div>
-        <div className="table-wrap">
-          <table className="table table--stack">
-            <thead>
-              <tr>
-                <th scope="col">Column</th>
-                <th scope="col">Type</th>
-                <th scope="col">Missing</th>
-                <th scope="col" className="num">Distinct</th>
-                <th scope="col">Values</th>
-              </tr>
-            </thead>
-            <tbody>
-              {profile.columns.map((c) => (
-                <ColumnRow key={c.name} column={c} warning={warnedColumns.get(c.name)} mode={mode} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {tab === "explore" && (
+        <ExploreTab
+          dataSourceId={ds.id}
+          targetColumn={selectedTarget || defaultTarget}
+          steps={steps}
+        />
+      )}
+
+      {tab === "train" && (
+        <TrainSection
+          dataSourceId={ds.id}
+          columns={profile.columns}
+          suggestions={suggestions}
+          targetColumn={selectedTarget || defaultTarget}
+          onTargetChange={setSelectedTarget}
+          recipeSteps={steps}
+          mode={mode}
+        />
+      )}
     </>
   );
 }
@@ -248,6 +301,7 @@ function TrainSection({
   suggestions,
   targetColumn,
   onTargetChange,
+  recipeSteps,
   mode,
 }: {
   dataSourceId: string;
@@ -255,6 +309,7 @@ function TrainSection({
   suggestions: TargetSuggestion[];
   targetColumn: string;
   onTargetChange: (col: string) => void;
+  recipeSteps: RecipeStepItem[];
   mode: Mode;
 }) {
   const startRun = useStartRun(dataSourceId);
@@ -288,6 +343,7 @@ function TrainSection({
       targetColumn,
       problemType,
       primaryMetric,
+      recipe: recipeSteps.length > 0 ? { schema_version: 1, steps: recipeSteps } : undefined,
       cvFolds,
       timeBudgetSec,
     });
