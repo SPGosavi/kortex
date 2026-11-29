@@ -274,3 +274,7 @@
 .ai-meter { font-size: var(--text-xs); color: var(--color-muted); white-space: nowrap; }
 .ai-panel__text { color: var(--color-ink-2); line-height: 1.65; max-width: 72ch; white-space: pre-wrap; }
 .ai-inline { padding-top: var(--space-xs); }
+.toast-region { position: fixed; right: var(--space-lg); bottom: var(--space-lg); z-index: var(--z-toast); display: grid; gap: var(--space-xs); max-width: 24rem; pointer-events: none; }
+.toast { padding: var(--space-sm) var(--space-md); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-pill); background: var(--color-paper-2); color: var(--color-ink); font-size: var(--text-sm); pointer-events: auto; }
+.toast--ok { border-color: var(--color-ok); }
+.toast--bad { border-color: var(--color-bad); }

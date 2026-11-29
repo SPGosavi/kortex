@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AiNarration, LearnDeepDive } from "@/components/AiNarration";
 import { AppShell } from "@/components/AppShell";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
+import { useToast } from "@/components/Toast";
 import { formatNumber, formatPct, formatWhen } from "@/lib/format";
 import { useMode, type Mode } from "@/lib/mode";
 import {
@@ -307,6 +308,7 @@ function LiveLeaderboard({
 }
 
 function CompareView({ run, mode }: { run: TrainingRun; mode: Mode }) {
+  const { notify } = useToast();
   const selectCandidate = useSelectCandidate(run.id);
   const candidates = run.candidates ?? [];
   const defaultInspect =
@@ -380,7 +382,11 @@ function CompareView({ run, mode }: { run: TrainingRun; mode: Mode }) {
                         type="button"
                         className={c.isSelected ? "btn btn--primary" : "btn"}
                         disabled={c.isSelected || selectCandidate.isPending}
-                        onClick={() => selectCandidate.mutate(c.id)}
+                        onClick={() =>
+                          selectCandidate.mutate(c.id, {
+                            onSuccess: () => notify(`Selected ${c.algorithm}`, "ok"),
+                          })
+                        }
                       >
                         {c.isSelected ? "Selected" : "Use model"}
                       </button>

@@ -1,0 +1,23 @@
+FROM node:22-alpine
+
+WORKDIR /app
+RUN corepack enable
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/bff/package.json apps/bff/
+COPY packages/api-client/package.json packages/api-client/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/types/package.json packages/types/
+
+RUN pnpm install --frozen-lockfile --filter @kortex/bff...
+
+COPY apps/bff/ apps/bff/
+COPY packages/ packages/
+COPY dataset/ dataset/
+
+RUN pnpm --filter @kortex/bff prisma:generate
+
+WORKDIR /app/apps/bff
+EXPOSE 4000
+
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && pnpm start"]

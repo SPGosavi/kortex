@@ -1,0 +1,126 @@
+# Production stack: only Caddy publishes ports 80/443 (ADR-005).
+# Postgres, Redis, ML, and BFF remain private on the internal Docker network.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      KORTEX_DOMAIN: ${KORTEX_DOMAIN:-localhost}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - kortex_caddy_data:/data
+      - kortex_caddy_config:/config
+    depends_on:
+      - web
+      - bff
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kortex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kortex_prod}
+      POSTGRES_DB: ${POSTGRES_DB:-kortex}
+    volumes:
+      - kortex_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kortex} -d ${POSTGRES_DB:-kortex}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - kortex_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ml-api:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.ml
+    restart: unless-stopped
+    environment:
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_DIR: /data/storage
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - kortex_storage:/data/storage
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  ml-worker:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.ml
+    restart: unless-stopped
+    command: ["python", "-m", "workers.main"]
+    environment:
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_DIR: /data/storage
+      REDIS_URL: redis://redis:6379
+      TRAIN_CONCURRENCY: ${TRAIN_CONCURRENCY:-1}
+    volumes:
+      - kortex_storage:/data/storage
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  bff:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.bff
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kortex}:${POSTGRES_PASSWORD:-kortex_prod}@postgres:5432/${POSTGRES_DB:-kortex}
+      REDIS_URL: redis://redis:6379
+      ML_SERVICE_URL: http://ml-api:8000
+      PUBLIC_URL: ${PUBLIC_URL:-https://localhost}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET must be set}
+      STORAGE_DRIVER: local
+      LOCAL_STORAGE_DIR: /data/storage
+      SAMPLES_DIR: /app/dataset
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      - kortex_storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ml-api:
+        condition: service_started
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.web
+      args:
+        BFF_URL: http://bff:4000
+    restart: unless-stopped
+    environment:
+      BFF_URL: http://bff:4000
+    depends_on:
+      - bff
+
+volumes:
+  kortex_caddy_data:
+  kortex_caddy_config:
+  kortex_pgdata:
+  kortex_redisdata:
+  kortex_storage:
