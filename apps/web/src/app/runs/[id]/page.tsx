@@ -500,25 +500,81 @@ function PredictView({ run, mode }: { run: TrainingRun; mode: Mode }) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(run.featureNames.map((f) => [f, ""])),
   );
+  const [batchRows, setBatchRows] = useState<Record<string, unknown>[] | null>(null);
+  const [batchPreds, setBatchPreds] = useState<(string | number | boolean | null)[] | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const predict = usePredict(run.id);
+
+  const parseValue = (raw: string): unknown => {
+    const trimmed = raw.trim();
+    if (trimmed === "") return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? num : trimmed;
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const row: Record<string, unknown> = {};
     for (const f of run.featureNames) {
-      const raw = (values[f] ?? "").trim();
-      if (raw === "") {
-        row[f] = null;
-      } else {
-        const num = Number(raw);
-        row[f] = Number.isFinite(num) ? num : raw;
-      }
+      row[f] = parseValue(values[f] ?? "");
     }
+    setBatchPreds(null);
     predict.mutate({ candidateId: candidateId || undefined, rows: [row] });
   };
 
-  const pred = predict.data?.predictions?.[0];
-  const probs = predict.data?.probabilities?.[0];
+  const handleCsvUpload = async (file: File) => {
+    setBatchError(null);
+    setBatchPreds(null);
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length < 2) {
+      setBatchError("The CSV needs a header row and at least one data row.");
+      return;
+    }
+    const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+    const parsed: Record<string, unknown>[] = [];
+    for (const line of lines.slice(1, 501)) {
+      const cells = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+      const obj: Record<string, unknown> = {};
+      headers.forEach((h, i) => {
+        obj[h] = parseValue(cells[i] ?? "");
+      });
+      parsed.push(obj);
+    }
+    setBatchRows(parsed);
+    try {
+      const res = await predict.mutateAsync({ candidateId: candidateId || undefined, rows: parsed });
+      setBatchPreds(res.predictions);
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : "Batch scoring failed.");
+    }
+  };
+
+  const downloadBatchCsv = () => {
+    if (!batchRows || !batchPreds) return;
+    const cols = [...Object.keys(batchRows[0] ?? {}), `${run.targetColumn}_pred`];
+    const csvLines = [
+      cols.join(","),
+      ...batchRows.map((row, idx) =>
+        cols
+          .map((c) => {
+            const val = c === `${run.targetColumn}_pred` ? batchPreds[idx] : row[c];
+            return val === null || val === undefined ? "" : JSON.stringify(String(val));
+          })
+          .join(","),
+      ),
+    ];
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "predictions.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const pred = !batchPreds ? predict.data?.predictions?.[0] : undefined;
+  const probs = !batchPreds ? predict.data?.probabilities?.[0] : undefined;
 
   return (
     <section className="region" aria-labelledby="predict-head">
@@ -573,9 +629,33 @@ function PredictView({ run, mode }: { run: TrainingRun; mode: Mode }) {
             {predict.isPending && <Spinner />}
             Predict
           </button>
+          <label className="btn">
+            <input
+              type="file"
+              accept=".csv"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                if (file) void handleCsvUpload(file);
+                e.currentTarget.value = "";
+              }}
+            />
+            Batch score CSV (up to 500 rows)
+          </label>
+          {batchRows && batchPreds && (
+            <button type="button" className="btn" onClick={downloadBatchCsv}>
+              Download predictions.csv ({batchPreds.length} rows)
+            </button>
+          )}
         </div>
 
-        {predict.data && (
+        {batchError && (
+          <p className="field__help field__help--error" role="alert">
+            {batchError}
+          </p>
+        )}
+
+        {!batchPreds && predict.data && (
           <div className="predict-result" role="status">
             <div>
               <span className="field__help">Predicted {run.targetColumn}</span>

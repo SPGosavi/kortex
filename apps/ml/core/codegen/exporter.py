@@ -160,9 +160,18 @@ def generate_export_bundle(
         "## Quickstart\n```bash\npip install -r requirements.txt\n"
         "python predict.py input.csv predictions.csv\n```\n"
     )
+    dockerfile = (
+        "FROM python:3.12-slim\n"
+        "WORKDIR /app\n"
+        "COPY requirements.txt .\n"
+        "RUN pip install --no-cache-dir -r requirements.txt\n"
+        "COPY predict.py model.pkl ./\n"
+        'ENTRYPOINT ["python", "predict.py"]\n'
+    )
     return {
         "predict.py": script,
         "pipeline.ipynb": json.dumps(nb, indent=2),
         "requirements.txt": reqs,
         "README.md": readme,
+        "Dockerfile": dockerfile,
     }

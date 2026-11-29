@@ -106,8 +106,38 @@ export interface CreateRunInput {
   targetColumn: string;
   problemType?: ProblemTypeEnum;
   primaryMetric?: string;
+  recipe?: { schema_version: 1; steps: Record<string, unknown>[] };
   cvFolds?: number;
   timeBudgetSec?: number;
+}
+
+export interface PreviewIssue {
+  step_id: string | null;
+  severity: "error" | "warning";
+  message: string;
+}
+
+export interface DatasetPreviewResponse {
+  before_columns: string[];
+  before_row_count: number;
+  before_rows: Record<string, unknown>[];
+  after_columns: string[];
+  after_row_count: number;
+  after_rows: Record<string, unknown>[];
+  issues: PreviewIssue[];
+}
+
+export interface TargetRelation {
+  column: string;
+  kind: "correlation" | "group_mean";
+  score: number | null;
+  groups: { label: string; value: number }[];
+}
+
+export interface DatasetExploreResponse {
+  correlation: { columns: string[]; matrix: number[][] };
+  target_column: string | null;
+  target_relations: TargetRelation[];
 }
 
 export interface PredictResponse {

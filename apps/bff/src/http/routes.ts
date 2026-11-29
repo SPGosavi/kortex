@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { Router } from "express";
@@ -51,6 +52,20 @@ const PredictBody = z.object({
 
 const ExportBody = z.object({
   candidateId: z.string().min(1).optional(),
+});
+
+const PreviewBody = z.object({
+  recipe: z
+    .looseObject({ steps: z.array(z.record(z.string(), z.unknown())).max(100) })
+    .optional(),
+  limit: z.number().int().min(1).max(100).default(25),
+});
+
+const ExploreBody = z.object({
+  targetColumn: z.string().min(1).optional(),
+  recipe: z
+    .looseObject({ steps: z.array(z.record(z.string(), z.unknown())).max(100) })
+    .optional(),
 });
 
 export function apiRouter(deps: RouteDeps): Router {
@@ -168,6 +183,75 @@ export function apiRouter(deps: RouteDeps): Router {
   r.get("/data-sources/:id", async (req, res) => {
     const user = requireUser(req);
     res.json(dataSourceDto(await ownedDataSource(db, user.id, req.params.id)));
+  });
+
+  r.post("/excel/sheets", async (req, res) => {
+    requireUser(req);
+    const contentType = req.headers["content-type"];
+    if (!contentType?.includes("multipart/form-data")) {
+      throw new HttpError(400, "Multipart form upload required");
+    }
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/sheets`, {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body: Readable.toWeb(req) as unknown as BodyInit,
+      // @ts-expect-error Node 22 fetch supports duplex on ReadableStream bodies
+      duplex: "half",
+    });
+    if (!mlRes.ok) {
+      const detail = await mlRes.text().catch(() => "");
+      throw new HttpError(400, `Could not read Excel sheets (${mlRes.status}): ${detail}`);
+    }
+    res.json(await mlRes.json());
+  });
+
+  r.post("/data-sources/:id/preview", async (req, res) => {
+    const user = requireUser(req);
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    if (!ds.storageKey || !ds.filename) throw new HttpError(409, "Data source has no stored file");
+    const body = PreviewBody.parse(req.body ?? {});
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/dataset/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storage_key: ds.storageKey,
+        filename: ds.filename,
+        sheet_name: ds.sheetName,
+        recipe: body.recipe ? { schema_version: 1, ...body.recipe } : null,
+        limit: body.limit,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = await mlRes.text().catch(() => "");
+      throw new HttpError(502, `Preview failed (${mlRes.status}): ${detail}`);
+    }
+    res.json(await mlRes.json());
+  });
+
+  r.post("/data-sources/:id/explore", async (req, res) => {
+    const user = requireUser(req);
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    if (!ds.storageKey || !ds.filename) throw new HttpError(409, "Data source has no stored file");
+    const body = ExploreBody.parse(req.body ?? {});
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/dataset/explore`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storage_key: ds.storageKey,
+        filename: ds.filename,
+        sheet_name: ds.sheetName,
+        target_column: body.targetColumn ?? null,
+        recipe: body.recipe ? { schema_version: 1, ...body.recipe } : null,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = await mlRes.text().catch(() => "");
+      throw new HttpError(502, `Explore failed (${mlRes.status}): ${detail}`);
+    }
+    res.json(await mlRes.json());
   });
 
   // ── Runs ──────────────────────────────────────────────────────────────────

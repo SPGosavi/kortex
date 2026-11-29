@@ -50,6 +50,7 @@ export function uploadFile(
   file: File,
   onProgress: (fraction: number) => void,
   signal?: AbortSignal,
+  fields?: Record<string, string>,
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -67,6 +68,11 @@ export function uploadFile(
     xhr.onabort = () => reject(new ApiError(0, "Upload cancelled."));
     signal?.addEventListener("abort", () => xhr.abort());
     const form = new FormData();
+    if (fields) {
+      for (const [k, v] of Object.entries(fields)) {
+        if (v) form.append(k, v);
+      }
+    }
     form.append("file", file);
     xhr.send(form);
   });

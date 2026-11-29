@@ -8,6 +8,8 @@ import type {
   CreateRunInput,
   DataSource,
   DataSourceSummary,
+  DatasetExploreResponse,
+  DatasetPreviewResponse,
   ExportResponse,
   PredictResponse,
   Project,
@@ -139,5 +141,19 @@ export function usePredict(runId: string) {
 export function useExportBundle(runId: string) {
   return useMutation({
     mutationFn: (candidateId?: string) => api.post<ExportResponse>(`/runs/${runId}/export`, { candidateId }),
+  });
+}
+
+export function useDatasetPreview(dataSourceId: string) {
+  return useMutation({
+    mutationFn: (body: { recipe?: { schema_version: 1; steps: Record<string, unknown>[] }; limit?: number }) =>
+      api.post<DatasetPreviewResponse>(`/data-sources/${dataSourceId}/preview`, body),
+  });
+}
+
+export function useDatasetExplore(dataSourceId: string) {
+  return useMutation({
+    mutationFn: (body: { targetColumn?: string; recipe?: { schema_version: 1; steps: Record<string, unknown>[] } }) =>
+      api.post<DatasetExploreResponse>(`/data-sources/${dataSourceId}/explore`, body),
   });
 }

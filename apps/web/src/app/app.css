@@ -265,3 +265,9 @@
 .predict-result { padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
 .predict-result__value { font-size: var(--text-2xl); margin-top: var(--space-3xs); }
 .code-block { margin: 0; padding: var(--space-md); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-3); color: var(--color-ink-2); font-family: var(--font-outlier); font-size: var(--text-xs); line-height: 1.5; overflow-x: auto; max-height: 28rem; }
+.step-list { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
+.step-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-3); }
+.step-item--pending { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.step-item__check { display: flex; align-items: center; gap: var(--space-sm); cursor: pointer; }
+.heatmap__col { max-width: 8ch; overflow: hidden; text-overflow: ellipsis; }
+.heatmap__cell { text-align: right; min-width: 4.5rem; }
