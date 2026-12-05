@@ -9,6 +9,8 @@ export class ApiError extends Error {
   }
 }
 
+let signingOutRedirect = false;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -21,10 +23,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, "Kortex can't be reached. Check your connection and try again.");
   }
-  if (res.status === 401 && typeof window !== "undefined") {
-    // Session expired: clear the stale cookie so the sign-in redirect can't loop.
-    await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin" }).catch(() => {});
-    window.location.assign(`/sign-in?next=${encodeURIComponent(window.location.pathname)}`);
+  if (res.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/sign-in") {
+    if (!signingOutRedirect) {
+      signingOutRedirect = true;
+      // Session expired or invalid: clear the cookie and tell proxy not to bounce back.
+      await fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin" }).catch(() => {});
+      window.location.assign(`/sign-in?expired=1&next=${encodeURIComponent(window.location.pathname)}`);
+    }
   }
   const data: unknown = res.headers.get("content-type")?.includes("json")
     ? await res.json().catch(() => null)

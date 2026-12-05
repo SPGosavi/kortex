@@ -71,8 +71,10 @@ def run_training_job(
     recipe = Recipe.model_validate(recipe_dict) if recipe_dict else None
 
     publisher.publish(run_id, {"type": "run.started", "run_id": run_id})
+    completed_results: list[ModelResult] = []
 
     def _on_model(res: ModelResult) -> None:
+        completed_results.append(res)
         publisher.publish(
             run_id,
             {
@@ -112,8 +114,53 @@ def run_training_job(
             if result.recommended_model:
                 feature_importance = _feature_importance(engine, result.recommended_model)
     except RunCancelled:
-        summary = {"type": "run.cancelled", "run_id": run_id}
-        publisher.publish(run_id, summary)
+        metric = (
+            completed_results[0].primary_metric
+            if completed_results
+            else (primary_metric or ("r2" if engine.problem_type == "regression" else "f1_macro"))
+        )
+        lower_is_better = metric in ("mae", "rmse", "mape")
+        done = sorted(
+            [c for c in completed_results if c.status == "done"],
+            key=lambda c: c.primary_score,
+            reverse=not lower_is_better,
+        )
+        failed = [c for c in completed_results if c.status != "done"]
+        ordered = done + failed
+        recommended = done[0].name if done else ""
+        partial_leaderboard = []
+        for c in ordered:
+            entry: dict[str, Any] = {
+                "name": c.name,
+                "primary_metric": c.primary_metric,
+                "primary_score": c.primary_score,
+                "cv_scores": c.cv_scores,
+                "metrics": c.metrics,
+                "train_seconds": c.train_seconds,
+                "status": c.status,
+                "error": c.error,
+                "is_recommended": c.name == recommended,
+            }
+            if store is not None and c.status == "done" and c.pipeline is not None:
+                key = model_artifact_key(run_id, c.name)
+                _save_artifact(store, key, c.pipeline)
+                entry["artifact_key"] = key
+            partial_leaderboard.append(entry)
+
+        summary = to_jsonable(
+            {
+                "type": "run.cancelled",
+                "run_id": run_id,
+                "problem_type": engine.problem_type,
+                "primary_metric": metric if completed_results else None,
+                "recommended_model": recommended or None,
+                "feature_names": engine.feature_names,
+                "class_labels": engine.class_labels,
+                "leaderboard": partial_leaderboard,
+                "feature_importance": [],
+            }
+        )
+        publisher.publish(run_id, {"type": "run.cancelled", "run_id": run_id})
         return summary
     except Exception as exc:
         publisher.publish(run_id, {"type": "run.failed", "run_id": run_id, "error": str(exc)})

@@ -19,19 +19,19 @@ export function resolveModel(env: NodeJS.ProcessEnv = process.env): ResolvedMode
 
   if (preferred === "groq" && groqKey) {
     const groq = createGroq({ apiKey: groqKey });
-    const modelId = env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+    const modelId = env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
     return { provider: "groq", modelId, model: groq(modelId) };
   }
 
   if (geminiKey) {
     const google = createGoogleGenerativeAI({ apiKey: geminiKey });
-    const modelId = env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+    const modelId = env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
     return { provider: "gemini", modelId, model: google(modelId) };
   }
 
   if (groqKey) {
     const groq = createGroq({ apiKey: groqKey });
-    const modelId = env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+    const modelId = env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
     return { provider: "groq", modelId, model: groq(modelId) };
   }
 
@@ -47,7 +47,7 @@ export function estimateCostCents(
   inputTokens: number,
   outputTokens: number,
 ): number {
-  const isGroq = modelId.includes("llama");
+  const isGroq = modelId.includes("llama") || modelId.includes("gpt-oss");
   const inPerM = isGroq ? 59 : 10; // cents per 1M input tokens
   const outPerM = isGroq ? 79 : 40; // cents per 1M output tokens
   const cents = (inputTokens * inPerM + outputTokens * outPerM) / 1_000_000;

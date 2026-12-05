@@ -3,12 +3,17 @@
 import ast
 import asyncio
 import json
+import os
+import subprocess
+import sys
 from types import SimpleNamespace
 
+import joblib
 import pandas as pd
 from fastapi.testclient import TestClient
 
 from api.main import app
+from core.automl import AutoMLEngine
 from core.codegen import generate_export_bundle
 from core.recipe import Recipe
 from workers.hello_worker import HelloJob, make_processor, simulate_run
@@ -45,12 +50,55 @@ def test_generate_export_bundle_produces_valid_code_and_notebook():
         problem_type="classification",
     )
     assert set(bundle) == {"predict.py", "pipeline.ipynb", "requirements.txt", "README.md", "Dockerfile"}
+    assert "LightGBM.joblib" in bundle["predict.py"]
+    assert "LightGBM.joblib" in bundle["pipeline.ipynb"]
+    assert "LightGBM.joblib" in bundle["Dockerfile"]
     # Valid Python syntax
     ast.parse(bundle["predict.py"])
     # Valid nbformat 4 JSON
     nb = json.loads(bundle["pipeline.ipynb"])
     assert nb["nbformat"] == 4
     assert len(nb["cells"]) >= 4
+
+
+def test_exported_predict_script_runs_standalone_without_core(tmp_path):
+    """Exported predict.py + .joblib must execute outside the Kortex repo (no `core` package)."""
+    df = _toy_df()
+    for label, recipe_dict in [
+        ("empty", {"steps": []}),
+        ("with_steps", {"steps": [{"id": "fill", "op": "impute", "columns": ["x1"], "strategy": "median"}]}),
+    ]:
+        work = tmp_path / label
+        work.mkdir()
+        recipe = Recipe.model_validate(recipe_dict)
+        engine = AutoMLEngine(target_column="y", recipe=recipe, cv_folds=2, time_budget_sec=0.01)
+        result = engine.train(df)
+        model_name = result.recommended_model
+        joblib.dump(engine.trained_models[model_name], work / f"{model_name}.joblib")
+
+        bundle = generate_export_bundle(
+            recipe,
+            model_name=model_name,
+            target_column="y",
+            feature_names=result.feature_names,
+            problem_type=result.problem_type,
+        )
+        (work / "predict.py").write_text(bundle["predict.py"], encoding="utf-8")
+        df.drop(columns=["y"]).head(5).to_csv(work / "input.csv", index=False)
+
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        proc = subprocess.run(
+            [sys.executable, "-P", str(work / "predict.py"), "input.csv", "predictions.csv"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"{label} failed: {proc.stderr}"
+        out = pd.read_csv(work / "predictions.csv")
+        assert len(out) == 5
+        assert "y_pred" in out.columns
 
 
 def test_export_endpoint():
@@ -109,6 +157,8 @@ def test_run_training_job_stops_when_cancelled():
         should_cancel=lambda: True,
     )
     assert summary["type"] == "run.cancelled"
+    assert len(summary["leaderboard"]) == 1
+    assert summary["leaderboard"][0]["status"] == "done"
     types = [e["type"] for e in publisher.events["run-c"]]
     assert types == ["run.started", "run.model_complete", "run.cancelled"]
 

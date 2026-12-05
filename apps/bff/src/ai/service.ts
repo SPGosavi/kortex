@@ -7,6 +7,7 @@ import type { Logger } from "pino";
 
 import { estimateCostCents, resolveModel } from "./gateway.js";
 import { buildPrompt, type AiFeature, type AiMode } from "./prompts.js";
+import { HttpError } from "../http/errors.js";
 
 const CACHE_TTL_SEC = 60 * 60 * 24;
 
@@ -61,12 +62,20 @@ export async function streamNarration(
 
   const resolved = resolveModel();
   const started = Date.now();
+  let streamError: unknown = null;
   const result = streamText({
     model: resolved.model,
     system,
     prompt,
-    maxOutputTokens: 450,
+    maxOutputTokens: 1200,
     abortSignal,
+    onError: ({ error }) => {
+      streamError = error;
+      logger.error(
+        { err: error, provider: resolved.provider, model: resolved.modelId },
+        "AI provider stream error",
+      );
+    },
   });
 
   let fullText = "";
@@ -75,12 +84,21 @@ export async function streamNarration(
     onChunk(delta);
   }
 
+  const wasAborted = Boolean(abortSignal?.aborted);
+  if (!fullText.trim() && !wasAborted) {
+    const detail = streamError instanceof Error ? ` (${streamError.message})` : "";
+    throw new HttpError(
+      502,
+      `AI provider (${resolved.provider}/${resolved.modelId}) returned no output${detail}. Check your API key or try again.`,
+    );
+  }
+
   const latencyMs = Date.now() - started;
 
-  // Off the request path: cache + record AiInteraction telemetry.
+  // Off the request path: cache complete responses only + record AiInteraction telemetry.
   void (async () => {
     try {
-      if (fullText.trim()) {
+      if (!wasAborted && !streamError && fullText.trim()) {
         await redis.set(key, fullText, "EX", CACHE_TTL_SEC);
       }
     } catch (err) {

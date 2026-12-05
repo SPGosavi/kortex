@@ -89,34 +89,29 @@ export async function applyTrainResult(db: PrismaClient, runId: string, raw: unk
     const run = await tx.trainingRun.findUnique({ where: { id: runId }, select: { status: true } });
     if (!run || (run.status !== "QUEUED" && run.status !== "RUNNING")) return;
 
-    if (result.outcome === "cancelled") {
-      await tx.trainingRun.update({
-        where: { id: runId },
-        data: { status: "CANCELLED", finishedAt: new Date() },
+    if (result.candidates.length > 0) {
+      await tx.modelCandidate.deleteMany({ where: { runId } });
+      await tx.modelCandidate.createMany({
+        data: result.candidates.map((c, rank) => ({
+          runId,
+          rank,
+          algorithm: c.algorithm,
+          status: c.status,
+          primaryScore: c.primary_score,
+          metrics: c.metrics as Prisma.InputJsonValue,
+          cvScores: c.cv_scores,
+          trainSeconds: c.train_seconds,
+          artifactKey: c.artifact_key,
+          error: c.error,
+          isRecommended: c.is_recommended,
+        })),
       });
-      return;
     }
 
-    await tx.modelCandidate.deleteMany({ where: { runId } });
-    await tx.modelCandidate.createMany({
-      data: result.candidates.map((c, rank) => ({
-        runId,
-        rank,
-        algorithm: c.algorithm,
-        status: c.status,
-        primaryScore: c.primary_score,
-        metrics: c.metrics as Prisma.InputJsonValue,
-        cvScores: c.cv_scores,
-        trainSeconds: c.train_seconds,
-        artifactKey: c.artifact_key,
-        error: c.error,
-        isRecommended: c.is_recommended,
-      })),
-    });
     await tx.trainingRun.update({
       where: { id: runId },
       data: {
-        status: "DONE",
+        status: result.outcome === "cancelled" ? "CANCELLED" : "DONE",
         problemType: result.problem_type ? PROBLEM_TYPE_OUT[result.problem_type] : null,
         primaryMetric: result.primary_metric,
         recommendedModel: result.recommended_model,

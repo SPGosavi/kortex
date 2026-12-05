@@ -1,0 +1,37 @@
+# Version control & local tooling
+.git
+.github
+.data
+.turbo
+.devtools
+.antigravitycli
+.hallmark
+private
+
+# Secrets (injected at runtime via docker compose, never baked into images)
+.env
+.env.*
+
+# Node / Next.js build outputs & host dependencies
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+
+# Python host environments & caches
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.pyc
+
+# Legacy Django & non-production folders (excluded from all images)
+app
+Training
+DynamicML
+static
+templates
+tests
+jsons
+docs
+manage.py

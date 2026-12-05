@@ -95,11 +95,18 @@ export const useProjectRuns = (projectId: string) =>
     enabled: Boolean(projectId),
   });
 
-export const useRun = (runId: string) =>
+export const useRun = (runId: string, fastPoll = false) =>
   useQuery({
     queryKey: keys.run(runId),
     queryFn: () => api.get<TrainingRun>(`/runs/${runId}`),
     enabled: Boolean(runId),
+    refetchInterval: (q) => {
+      const status = q.state.data?.status;
+      if (status === "QUEUED" || status === "RUNNING") {
+        return fastPoll ? 400 : 3000;
+      }
+      return false;
+    },
   });
 
 export function useStartRun(dataSourceId: string) {

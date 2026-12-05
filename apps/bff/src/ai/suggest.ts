@@ -4,6 +4,7 @@ import type { Logger } from "pino";
 import { z } from "zod";
 
 import { createMlClient } from "../ml.js";
+import { HttpError } from "../http/errors.js";
 import { estimateCostCents, resolveModel } from "./gateway.js";
 
 export const SUGGEST_PROMPT_VERSION = "suggest-recipe@v1";
@@ -22,29 +23,45 @@ export const ALLOWED_SUGGEST_OPS = new Set([
   "clip_outliers",
 ]);
 
-const RawSuggestedStepSchema = z.object({
-  op: z.enum([
-    "drop_columns",
-    "drop_rows_na",
-    "drop_duplicates",
-    "coerce_numeric",
-    "coerce_datetime",
-    "impute",
-    "encode",
-    "scale",
-    "clip_outliers",
-  ]),
-  columns: z.array(z.string()).optional(),
-  how: z.enum(["any", "all"]).optional(),
-  strategy: z.enum(["median", "mean", "most_frequent", "constant"]).optional(),
-  method: z.string().optional(),
-  strip_pattern: z.enum(["auto", "currency", "percent", "thousands_sep", "magnitude", "unit_suffix"]).optional(),
-  reason: z.string().min(4).max(240),
+const ALLOWED_OPS_TUPLE = [
+  "drop_columns",
+  "drop_rows_na",
+  "drop_duplicates",
+  "coerce_numeric",
+  "coerce_datetime",
+  "impute",
+  "encode",
+  "scale",
+  "clip_outliers",
+] as const;
+
+// Strict JSON Schema for LLM structured outputs: all fields required (nullable instead of optional)
+// and no min/max constraints that strict providers (Groq/OpenAI) reject.
+const StrictSuggestedStepSchema = z.object({
+  op: z.enum(ALLOWED_OPS_TUPLE),
+  columns: z.array(z.string()).nullable(),
+  how: z.enum(["any", "all"]).nullable(),
+  strategy: z.enum(["median", "mean", "most_frequent", "constant"]).nullable(),
+  method: z.string().nullable(),
+  strip_pattern: z
+    .enum(["auto", "currency", "percent", "thousands_sep", "magnitude", "unit_suffix"])
+    .nullable(),
+  reason: z.string(),
 });
 
 const SuggestedRecipeSchema = z.object({
-  steps: z.array(RawSuggestedStepSchema).max(MAX_SUGGESTED_STEPS),
+  steps: z.array(StrictSuggestedStepSchema),
 });
+
+export interface RawSuggestedStepInput {
+  op: (typeof ALLOWED_OPS_TUPLE)[number];
+  columns?: string[] | null;
+  how?: "any" | "all" | null;
+  strategy?: "median" | "mean" | "most_frequent" | "constant" | null;
+  method?: string | null;
+  strip_pattern?: "auto" | "currency" | "percent" | "thousands_sep" | "magnitude" | "unit_suffix" | null;
+  reason: string;
+}
 
 export interface GuardedStep {
   id: string;
@@ -55,12 +72,13 @@ export interface GuardedStep {
   columns?: string[];
   how?: "any" | "all";
   strategy?: "median" | "mean" | "most_frequent" | "constant";
+  fill_value?: string | number;
   method?: string;
   strip_pattern?: string;
 }
 
 export function applySuggestionGuardrails(args: {
-  rawSteps: z.infer<typeof RawSuggestedStepSchema>[];
+  rawSteps: RawSuggestedStepInput[];
   columns: string[];
   targetColumn?: string | null;
   maxSteps?: number;
@@ -85,7 +103,8 @@ export function applySuggestionGuardrails(args: {
       rejectedCount += 1;
       continue;
     }
-    if (!ALLOWED_SUGGEST_OPS.has(raw.op) || !raw.reason.trim()) {
+    const reason = raw.reason.trim().slice(0, 240);
+    if (!ALLOWED_SUGGEST_OPS.has(raw.op) || reason.length < 4) {
       rejectedCount += 1;
       continue;
     }
@@ -96,7 +115,7 @@ export function applySuggestionGuardrails(args: {
       op: raw.op,
       enabled: true,
       source: "ai",
-      reason: raw.reason.trim(),
+      reason,
     };
 
     if (raw.op === "drop_duplicates") {
@@ -132,7 +151,13 @@ export function applySuggestionGuardrails(args: {
     }
 
     if (raw.op === "impute") {
-      accepted.push({ ...base, columns: cols, strategy: raw.strategy ?? "median" });
+      const strategy = raw.strategy ?? "median";
+      accepted.push({
+        ...base,
+        columns: cols,
+        strategy,
+        ...(strategy === "constant" ? { fill_value: "missing" } : {}),
+      });
     } else if (raw.op === "coerce_numeric") {
       accepted.push({ ...base, columns: cols, strip_pattern: raw.strip_pattern ?? "auto" });
     } else if (raw.op === "encode") {
@@ -171,9 +196,9 @@ export async function suggestCleaningRecipe(args: {
   const started = Date.now();
 
   const system =
-    "You are Kortex, a tabular data-cleaning planner. Propose safe, minimal, high-impact cleaning steps " +
+    "You are Kortex, a tabular data-cleaning planner. Propose up to 12 safe, minimal, high-impact cleaning steps " +
     "using ONLY the allowed operations and ONLY existing column names. Never drop the target column. " +
-    "Give each step a clear, concise 1-sentence reason. Do not use em dashes.";
+    "Set unused step fields to null. Give each step a clear, concise 1-sentence reason (max 240 chars). Do not use em dashes.";
 
   const prompt = JSON.stringify({
     targetColumn: targetColumn ?? null,
@@ -183,12 +208,23 @@ export async function suggestCleaningRecipe(args: {
     existingSteps: existingSteps ?? [],
   });
 
-  const { object, usage } = await generateObject({
-    model: resolved.model,
-    schema: SuggestedRecipeSchema,
-    system,
-    prompt: `Propose cleaning steps for this dataset:\n${prompt}`,
-  });
+  let object: z.infer<typeof SuggestedRecipeSchema>;
+  let usage: Awaited<ReturnType<typeof generateObject>>["usage"];
+  try {
+    const res = await generateObject({
+      model: resolved.model,
+      schema: SuggestedRecipeSchema,
+      system,
+      prompt: `Propose cleaning steps for this dataset:\n${prompt}`,
+      maxOutputTokens: 2048,
+    });
+    object = res.object;
+    usage = res.usage;
+  } catch (err) {
+    logger.error({ err, provider: resolved.provider, model: resolved.modelId }, "AI suggest-recipe failed");
+    const msg = err instanceof Error ? err.message : "Unknown error";
+    throw new HttpError(502, `AI suggestion failed (${resolved.provider}/${resolved.modelId}): ${msg}`);
+  }
 
   const latencyMs = Date.now() - started;
   const guarded = applySuggestionGuardrails({
