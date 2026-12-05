@@ -116,6 +116,7 @@ export function CleanTab({
   const [op, setOp] = useState("drop_columns");
   const [col, setCol] = useState(columns[0]?.name ?? "");
   const [strategy, setStrategy] = useState("median");
+  const [fillValue, setFillValue] = useState("0");
   const [showBefore, setShowBefore] = useState(false);
   const [lastInteractionId, setLastInteractionId] = useState<string | null>(null);
 
@@ -165,7 +166,27 @@ export function CleanTab({
     } else if (op === "drop_rows_na") {
       item = { id, op, how: "any", columns: col ? [col] : null, enabled: true, source: "user" };
     } else if (op === "impute") {
-      item = { id, op, columns: [col], strategy, enabled: true, source: "user" };
+      let parsedFill: string | number | undefined;
+      if (strategy === "constant") {
+        const trimmed = fillValue.trim();
+        const selectedCol = columns.find((c) => c.name === col);
+        const isNumCol = selectedCol?.semantic_type === "numeric" || selectedCol?.semantic_type === "currency";
+        if (trimmed === "") {
+          parsedFill = isNumCol ? 0 : "missing";
+        } else {
+          const num = Number(trimmed);
+          parsedFill = Number.isFinite(num) ? num : trimmed;
+        }
+      }
+      item = {
+        id,
+        op,
+        columns: [col],
+        strategy,
+        ...(strategy === "constant" ? { fill_value: parsedFill } : {}),
+        enabled: true,
+        source: "user",
+      };
     } else if (op === "encode") {
       item = { id, op, columns: [col], method: "onehot", enabled: true, source: "user" };
     } else if (op === "scale") {
@@ -286,15 +307,30 @@ export function CleanTab({
           )}
 
           {op === "impute" && (
-            <div className="field">
-              <label htmlFor="clean-strategy">Strategy</label>
-              <select id="clean-strategy" className="input" value={strategy} onChange={(e) => setStrategy(e.target.value)}>
-                <option value="median">Median</option>
-                <option value="mean">Mean</option>
-                <option value="most_frequent">Most frequent</option>
-                <option value="constant">Constant (0 / missing)</option>
-              </select>
-            </div>
+            <>
+              <div className="field">
+                <label htmlFor="clean-strategy">Strategy</label>
+                <select id="clean-strategy" className="input" value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+                  <option value="median">Median</option>
+                  <option value="mean">Mean</option>
+                  <option value="most_frequent">Most frequent</option>
+                  <option value="constant">Constant</option>
+                </select>
+              </div>
+              {strategy === "constant" && (
+                <div className="field">
+                  <label htmlFor="clean-fill-value">Fill value</label>
+                  <input
+                    id="clean-fill-value"
+                    type="text"
+                    className="input"
+                    value={fillValue}
+                    onChange={(e) => setFillValue(e.target.value)}
+                    placeholder="0 or missing"
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
 
@@ -440,13 +476,15 @@ export function ExploreTab({
 }) {
   const explore = useDatasetExplore(dataSourceId);
 
+  const stepsKey = JSON.stringify(steps);
+
   useEffect(() => {
     explore.mutate({
       targetColumn: targetColumn || undefined,
       recipe: steps.length > 0 ? { schema_version: 1, steps } : undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataSourceId, targetColumn]);
+  }, [dataSourceId, targetColumn, stepsKey]);
 
   if (explore.isPending) return <TableSkeleton rows={4} label="Computing correlations and plots" />;
   if (explore.isError) {

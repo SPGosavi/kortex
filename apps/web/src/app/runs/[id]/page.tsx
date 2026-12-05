@@ -47,17 +47,27 @@ export default function RunPage() {
   const { id } = useParams<{ id: string }>();
   const { mode } = useMode();
   const qc = useQueryClient();
-  const runQuery = useRun(id);
-  const run = runQuery.data;
-  const project = useProject(run?.projectId ?? "");
-  const cancelRun = useCancelRun(id);
-
   const [liveStatus, setLiveStatus] = useState<RunStatus | null>(null);
   const [liveRows, setLiveRows] = useState<LiveCandidate[]>([]);
   const [tab, setTab] = useState<RunTab>("compare");
 
+  const awaitingDbSync = liveStatus === "DONE" || liveStatus === "FAILED" || liveStatus === "CANCELLED";
+  const runQuery = useRun(id, awaitingDbSync);
+  const run = runQuery.data;
+  const project = useProject(run?.projectId ?? "");
+  const cancelRun = useCancelRun(id);
+
   const activeStatus = liveStatus ?? run?.status;
   const isActive = activeStatus === "QUEUED" || activeStatus === "RUNNING";
+  const showResults = Boolean(
+    run && (run.status === "DONE" || (run.status === "CANCELLED" && (run.candidates?.length ?? 0) > 0)),
+  );
+  const showLiveLeaderboard = Boolean(
+    run &&
+      !showResults &&
+      activeStatus !== "FAILED" &&
+      !(run.status === "CANCELLED" && (run.candidates?.length ?? 0) === 0),
+  );
 
   useEffect(() => {
     if (!run) return;
@@ -180,11 +190,11 @@ export default function RunPage() {
             </div>
           )}
 
-          {isActive && (
+          {showLiveLeaderboard && (
             <LiveLeaderboard rows={liveRows} metric={run.primaryMetric ?? "score"} status={activeStatus ?? run.status} />
           )}
 
-          {run.status === "DONE" && (
+          {showResults && (
             <>
               <div className="tabs region" role="tablist" aria-label="Run views">
                 <button
@@ -253,9 +263,13 @@ function LiveLeaderboard({
         <p role="status" aria-live="polite">
           {status === "QUEUED"
             ? "Waiting for a training worker..."
-            : rows.length === 0
-              ? "Training started. Models appear here as each finishes."
-              : `${rows.length} model${rows.length === 1 ? "" : "s"} finished so far.`}
+            : status === "DONE"
+              ? "Finalizing results and saving model artifacts..."
+              : status === "CANCELLED"
+                ? "Stopping run and saving completed models..."
+                : rows.length === 0
+                  ? "Training started. Models appear here as each finishes."
+                  : `${rows.length} model${rows.length === 1 ? "" : "s"} finished so far.`}
         </p>
       </div>
       {sorted.length === 0 ? (
@@ -516,7 +530,36 @@ function PredictView({ run, mode }: { run: TrainingRun; mode: Mode }) {
   const [batchRows, setBatchRows] = useState<Record<string, unknown>[] | null>(null);
   const [batchPreds, setBatchPreds] = useState<(string | number | boolean | null)[] | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
+  const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const predict = usePredict(run.id);
+
+  const parseCsvLine = (line: string): string[] => {
+    const out: string[] = [];
+    let cur = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (inQuotes) {
+        if (ch === '"' && line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          cur += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
 
   const parseValue = (raw: string): unknown => {
     const trimmed = raw.trim();
@@ -537,6 +580,7 @@ function PredictView({ run, mode }: { run: TrainingRun; mode: Mode }) {
 
   const handleCsvUpload = async (file: File) => {
     setBatchError(null);
+    setBatchNotice(null);
     setBatchPreds(null);
     const text = await file.text();
     const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
@@ -544,10 +588,14 @@ function PredictView({ run, mode }: { run: TrainingRun; mode: Mode }) {
       setBatchError("The CSV needs a header row and at least one data row.");
       return;
     }
-    const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+    const totalDataRows = lines.length - 1;
+    if (totalDataRows > 500) {
+      setBatchNotice(`CSV has ${totalDataRows.toLocaleString("en-US")} rows; scoring the first 500 rows.`);
+    }
+    const headers = parseCsvLine(lines[0]);
     const parsed: Record<string, unknown>[] = [];
     for (const line of lines.slice(1, 501)) {
-      const cells = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+      const cells = parseCsvLine(line);
       const obj: Record<string, unknown> = {};
       headers.forEach((h, i) => {
         obj[h] = parseValue(cells[i] ?? "");
@@ -661,6 +709,12 @@ function PredictView({ run, mode }: { run: TrainingRun; mode: Mode }) {
             </button>
           )}
         </div>
+
+        {batchNotice && (
+          <p className="field__help" role="status">
+            {batchNotice}
+          </p>
+        )}
 
         {batchError && (
           <p className="field__help field__help--error" role="alert">

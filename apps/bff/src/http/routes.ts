@@ -333,7 +333,9 @@ export function apiRouter(deps: RouteDeps): Router {
   r.post("/runs/:id/candidates/:candidateId/select", async (req, res) => {
     const user = requireUser(req);
     const run = await ownedRun(db, user.id, req.params.id);
-    if (run.status !== "DONE") throw new HttpError(409, "Run hasn't finished");
+    if (run.status !== "DONE" && run.status !== "CANCELLED") {
+      throw new HttpError(409, "Run hasn't finished");
+    }
     const candidate = await db.modelCandidate.findFirst({
       where: { id: req.params.candidateId, runId: run.id, status: "done" },
     });
@@ -366,7 +368,9 @@ export function apiRouter(deps: RouteDeps): Router {
   r.post("/runs/:id/predict", async (req, res) => {
     const user = requireUser(req);
     const run = await ownedRun(db, user.id, req.params.id);
-    if (run.status !== "DONE") throw new HttpError(409, "Run hasn't finished");
+    if (run.status !== "DONE" && run.status !== "CANCELLED") {
+      throw new HttpError(409, "Run hasn't finished");
+    }
     const body = PredictBody.parse(req.body);
     const candidate = await resolveCandidate(run.id, body.candidateId);
     if (!candidate.artifactKey) {
@@ -402,7 +406,9 @@ export function apiRouter(deps: RouteDeps): Router {
   r.post("/runs/:id/export", async (req, res) => {
     const user = requireUser(req);
     const owned = await ownedRun(db, user.id, req.params.id);
-    if (owned.status !== "DONE") throw new HttpError(409, "Run hasn't finished");
+    if (owned.status !== "DONE" && owned.status !== "CANCELLED") {
+      throw new HttpError(409, "Run hasn't finished");
+    }
     const body = ExportBody.parse(req.body ?? {});
     const run = await db.trainingRun.findUniqueOrThrow({
       where: { id: owned.id },

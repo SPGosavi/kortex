@@ -118,7 +118,9 @@ export function aiRouter(deps: RouteDeps): Router {
     }
 
     const abort = new AbortController();
-    req.on("close", () => abort.abort());
+    res.on("close", () => {
+      if (!res.writableEnded) abort.abort();
+    });
 
     let headersSent = false;
     await streamNarration({

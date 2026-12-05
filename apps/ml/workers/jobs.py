@@ -82,7 +82,31 @@ def handle_train(
         store=store,
     )
     if summary["type"] == "run.cancelled":
-        return TrainResult(run_id=job.run_id, outcome="cancelled")
+        return TrainResult(
+            run_id=job.run_id,
+            outcome="cancelled",
+            problem_type=summary.get("problem_type"),
+            primary_metric=summary.get("primary_metric"),
+            recommended_model=summary.get("recommended_model") or None,
+            feature_names=summary.get("feature_names") or [],
+            class_labels=summary.get("class_labels"),
+            candidates=[
+                CandidateResult(
+                    algorithm=entry["name"],
+                    status=entry["status"],
+                    primary_metric=entry["primary_metric"],
+                    primary_score=entry["primary_score"],
+                    cv_scores=entry["cv_scores"],
+                    metrics=entry["metrics"],
+                    train_seconds=entry["train_seconds"],
+                    error=entry["error"],
+                    artifact_key=entry.get("artifact_key"),
+                    is_recommended=entry["is_recommended"],
+                )
+                for entry in summary.get("leaderboard", [])
+            ],
+            feature_importance=summary.get("feature_importance") or [],
+        )
 
     return TrainResult(
         run_id=job.run_id,

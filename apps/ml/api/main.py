@@ -187,11 +187,12 @@ def predict_rows(req: PredictRequest) -> dict[str, Any]:
 
     preds = pipeline.predict(df)
     predictions: list[Any] = []
-    for p in preds:
-        if req.class_labels and isinstance(p, (int, float)) and 0 <= int(p) < len(req.class_labels):
+    for raw_p in preds:
+        p = raw_p.item() if hasattr(raw_p, "item") else raw_p
+        if req.class_labels and isinstance(p, (int, float)) and not isinstance(p, bool) and 0 <= int(p) < len(req.class_labels):
             predictions.append(req.class_labels[int(p)])
         else:
-            predictions.append(p.item() if hasattr(p, "item") else p)
+            predictions.append(p)
 
     probabilities: list[dict[str, float]] | None = None
     if hasattr(pipeline, "predict_proba"):

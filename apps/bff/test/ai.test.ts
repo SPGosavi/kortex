@@ -45,13 +45,16 @@ describe("AI narration helpers", () => {
         { op: "drop_columns", columns: ["id", "a"], reason: "Drop ID and noisy column" },
         { op: "drop_columns", columns: ["b", "c"], reason: "Exceeds 30% drop limit" },
         { op: "impute", columns: ["d", "nonexistent"], strategy: "median", reason: "Fill missing d" },
+        { op: "impute", columns: ["e"], strategy: "constant", reason: "Constant fill for e" },
       ],
     });
-    expect(res.steps).toHaveLength(2);
+    expect(res.steps).toHaveLength(3);
     expect(res.steps[0].op).toBe("drop_columns");
     expect(res.steps[0].columns).toEqual(["id", "a"]);
     expect(res.steps[1].op).toBe("impute");
     expect(res.steps[1].columns).toEqual(["d"]);
+    expect(res.steps[2].op).toBe("impute");
+    expect(res.steps[2].fill_value).toBe("missing");
     expect(res.rejectedCount).toBe(2);
   });
 });

@@ -82,12 +82,30 @@ function Profile({ ds }: { ds: DataSource }) {
     profile.columns.find((c) => !idColumns.has(c.name))?.name ??
     profile.columns[0]?.name ??
     "";
+  const recipeStorageKey = `kortex.recipe.${ds.id}`;
   const [selectedTarget, setSelectedTarget] = useState(defaultTarget);
   const [tab, setTab] = useState<"profile" | "clean" | "explore" | "train">("profile");
-  const [steps, setSteps] = useState<RecipeStepItem[]>([]);
+  const [steps, setSteps] = useState<RecipeStepItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = window.sessionStorage.getItem(recipeStorageKey);
+      const parsed: unknown = saved ? JSON.parse(saved) : null;
+      return Array.isArray(parsed) ? (parsed as RecipeStepItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [pendingSteps, setPendingSteps] = useState<RecipeStepItem[]>(() =>
     buildInitialPendingSteps(warnings),
   );
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(recipeStorageKey, JSON.stringify(steps));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [recipeStorageKey, steps]);
 
   useEffect(() => {
     if (!selectedTarget && defaultTarget) setSelectedTarget(defaultTarget);
