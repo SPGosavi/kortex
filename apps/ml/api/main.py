@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import io
-from contextlib import suppress
+import os
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Any
 
 import joblib
@@ -22,7 +23,24 @@ from core.recipe import Recipe, ValidationIssue
 from core.recipe.ops import apply_reshape_steps, fit_step, transform_step
 from core.storage import store_from_env
 
-app = FastAPI(title="Kortex ML Service", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    embed = os.getenv("EMBED_WORKER", "").strip().lower() in {"1", "true", "yes"}
+    if not embed:
+        yield
+        return
+
+    from workers.main import close_workers, start_workers
+
+    workers, sync_redis = await start_workers()
+    try:
+        yield
+    finally:
+        await close_workers(workers, sync_redis)
+
+
+app = FastAPI(title="Kortex ML Service", version="0.1.0", lifespan=lifespan)
 
 
 def _parse_upload(filename: str | None, raw: bytes, sheet_name: str | None = None) -> pd.DataFrame:

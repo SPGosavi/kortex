@@ -18,6 +18,15 @@ const EnvSchema = z
     REDIS_URL: z.string().default("redis://localhost:6379"),
     STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
     LOCAL_STORAGE_DIR: z.string().optional(),
+    S3_ENDPOINT: z.string().optional(),
+    S3_ACCESS_KEY: z.string().optional(),
+    S3_SECRET_KEY: z.string().optional(),
+    S3_BUCKET: z.string().optional(),
+    S3_REGION: z.string().default("us-east-1"),
+    S3_FORCE_PATH_STYLE: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v === "true")),
     SAMPLES_DIR: z.string().optional(),
     MAX_UPLOAD_MB: z.coerce.number().positive().default(100),
 

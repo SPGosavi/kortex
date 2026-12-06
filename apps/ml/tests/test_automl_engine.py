@@ -143,3 +143,26 @@ def test_currency_string_target_is_coerced_for_regression():
 
     assert engine.dropped_target_rows == 0
     assert any(c.status == "done" and c.primary_score > 0.9 for c in result.candidates)
+
+
+def test_slim_mode_caps_rows_folds_and_disables_boosters(monkeypatch):
+    from core.automl.registry import default_n_jobs, get_models
+
+    monkeypatch.setenv("KORTEX_SLIM", "true")
+    monkeypatch.delenv("ML_N_JOBS", raising=False)
+    monkeypatch.delenv("MAX_TRAIN_ROWS", raising=False)
+    monkeypatch.delenv("MAX_CV_FOLDS", raising=False)
+
+    assert default_n_jobs() == 1
+    models = get_models("classification")
+    assert "LightGBM" not in models
+    assert "XGBoost" not in models
+    assert models["RandomForest"].n_jobs == 1
+
+    rng = np.random.default_rng(9)
+    df = pd.DataFrame({"x": rng.normal(size=60), "y": ["a", "b"] * 30})
+    engine = AutoMLEngine(target_column="y", cv_folds=5, max_train_rows=20, max_cv_folds=3)
+    res = engine.train(df)
+
+    assert len(engine.train_X) == 20
+    assert all(len(c.cv_scores) == 3 for c in res.candidates if c.status == "done")
