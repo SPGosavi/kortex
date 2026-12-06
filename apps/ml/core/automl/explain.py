@@ -8,6 +8,8 @@ from pydantic import BaseModel
 from sklearn.inspection import permutation_importance
 from sklearn.pipeline import Pipeline
 
+from core.automl.registry import default_n_jobs
+
 
 class FeatureImportance(BaseModel):
     feature: str
@@ -24,6 +26,7 @@ def explain_model(
     max_samples: int = 200,
     n_repeats: int = 5,
     random_state: int = 42,
+    n_jobs: int | None = None,
 ) -> list[FeatureImportance]:
     """Compute model-agnostic permutation importance on raw input columns."""
     if len(X) == 0:
@@ -46,7 +49,7 @@ def explain_model(
         scoring=scoring,
         n_repeats=n_repeats,
         random_state=random_state,
-        n_jobs=-1,
+        n_jobs=default_n_jobs() if n_jobs is None else n_jobs,
     )
 
     items = [

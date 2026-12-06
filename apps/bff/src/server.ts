@@ -39,7 +39,20 @@ async function main() {
   redis.on("error", onRedisError);
   const queues = createQueues(config.REDIS_URL, onRedisError);
   const events = createQueueEvents(config.REDIS_URL, onRedisError);
-  const store = createStore(config.STORAGE_DRIVER, config.LOCAL_STORAGE_DIR);
+  const store = createStore(
+    config.STORAGE_DRIVER,
+    config.LOCAL_STORAGE_DIR,
+    config.STORAGE_DRIVER === "s3"
+      ? {
+          bucket: config.S3_BUCKET ?? "",
+          endpoint: config.S3_ENDPOINT || undefined,
+          region: config.S3_REGION,
+          accessKey: config.S3_ACCESS_KEY || undefined,
+          secretKey: config.S3_SECRET_KEY || undefined,
+          forcePathStyle: config.S3_FORCE_PATH_STYLE,
+        }
+      : undefined,
+  );
 
   wireQueueEvents({ db, queues, logger }, events);
   const stopReconciler = startReconciler({ db, queues, logger }, config.RECONCILE_INTERVAL_MS);

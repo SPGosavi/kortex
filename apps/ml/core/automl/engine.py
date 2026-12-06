@@ -14,6 +14,7 @@ Ports and upgrades ``DynamicML/automl_engine.py``:
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -36,11 +37,16 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import KFold, StratifiedKFold, cross_val_predict
+from sklearn.model_selection import (
+    KFold,
+    StratifiedKFold,
+    StratifiedShuffleSplit,
+    cross_val_predict,
+)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import LabelEncoder, OneHotEncoder, StandardScaler
 
-from core.automl.registry import ProblemType, get_models
+from core.automl.registry import ProblemType, get_models, is_slim_mode
 from core.recipe import Recipe, coerce_numeric_series, compile_recipe, prepare_training_frame
 
 __all__ = [
@@ -316,6 +322,20 @@ def _regression_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, Any
     }
 
 
+def _positive_int_env(name: str, slim_default: int) -> int | None:
+    raw = os.getenv(name)
+    if raw is not None and raw.strip():
+        val = raw.strip().lower()
+        if val in {"0", "none", "false", "off"}:
+            return None
+        try:
+            parsed = int(val)
+            return parsed if parsed > 0 else None
+        except ValueError:
+            pass
+    return slim_default if is_slim_mode() else None
+
+
 class AutoMLEngine:
     """Cross-validated AutoML engine with recipe compilation and progress callbacks."""
 
@@ -330,6 +350,8 @@ class AutoMLEngine:
         time_budget_sec: float | None = None,
         random_state: int = 42,
         on_model_complete: Callable[[ModelResult], None] | None = None,
+        max_train_rows: int | None = None,
+        max_cv_folds: int | None = None,
     ) -> None:
         self.target_column = target_column
         self.problem_type = problem_type
@@ -339,6 +361,12 @@ class AutoMLEngine:
         self.time_budget_sec = time_budget_sec
         self.random_state = random_state
         self.on_model_complete = on_model_complete
+        self.max_train_rows = (
+            _positive_int_env("MAX_TRAIN_ROWS", 15000) if max_train_rows is None else max_train_rows
+        )
+        self.max_cv_folds = (
+            _positive_int_env("MAX_CV_FOLDS", 3) if max_cv_folds is None else max_cv_folds
+        )
 
         self.target_encoder: LabelEncoder | None = None
         self.class_labels: list[str] | None = None
@@ -390,7 +418,32 @@ class AutoMLEngine:
         if len(X) < 2:
             raise ValueError(f"target column '{self.target_column}' has fewer than 2 non-empty values")
 
+        if self.max_train_rows is not None and self.max_train_rows > 0 and len(X) > self.max_train_rows:
+            if self.problem_type == "classification":
+                y_str = y_raw.astype(str)
+                counts = y_str.value_counts()
+                if len(counts) > 1 and int(counts.min()) >= 2 and self.max_train_rows >= len(counts):
+                    splitter_sub = StratifiedShuffleSplit(
+                        n_splits=1, train_size=self.max_train_rows, random_state=self.random_state
+                    )
+                    keep_idx, _ = next(splitter_sub.split(X, y_str))
+                    X = X.iloc[keep_idx].reset_index(drop=True)
+                    y_raw = y_raw.iloc[keep_idx].reset_index(drop=True)
+                else:
+                    X = X.sample(n=self.max_train_rows, random_state=self.random_state)
+                    y_raw = y_raw.loc[X.index].reset_index(drop=True)
+                    X = X.reset_index(drop=True)
+            else:
+                X = X.sample(n=self.max_train_rows, random_state=self.random_state)
+                y_raw = y_raw.loc[X.index].reset_index(drop=True)
+                X = X.reset_index(drop=True)
+
         self.feature_names = list(X.columns)
+        effective_cv_folds = (
+            min(self.cv_folds, self.max_cv_folds)
+            if self.max_cv_folds is not None and self.max_cv_folds >= 2
+            else self.cv_folds
+        )
 
         if self.problem_type == "classification":
             self.target_encoder = LabelEncoder()
@@ -398,14 +451,14 @@ class AutoMLEngine:
             self.class_labels = [str(c) for c in self.target_encoder.classes_]
             primary_metric = self.primary_metric or "f1_macro"
             min_class_count = int(np.bincount(y).min())
-            n_splits = max(2, min(self.cv_folds, min_class_count))
+            n_splits = max(2, min(effective_cv_folds, min_class_count))
             splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=self.random_state)
         else:
             self.target_encoder = None
             self.class_labels = None
             y = pd.to_numeric(y_raw, errors="coerce").to_numpy(dtype=float)
             primary_metric = self.primary_metric or "r2"
-            n_splits = max(2, min(self.cv_folds, len(X)))
+            n_splits = max(2, min(effective_cv_folds, len(X)))
             splitter = KFold(n_splits=n_splits, shuffle=True, random_state=self.random_state)
 
         models = get_models(self.problem_type, random_state=self.random_state)

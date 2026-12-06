@@ -66,7 +66,7 @@ def make_train_processor(store: ObjectStore, publisher: ProgressPublisher, sync_
     return process
 
 
-async def main() -> None:
+async def start_workers() -> tuple[list[Any], Any]:
     import redis
     from bullmq import Worker
 
@@ -74,11 +74,19 @@ async def main() -> None:
 
     redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379")
     concurrency = int(os.environ.get("TRAIN_CONCURRENCY", "1"))
+    drain_delay = float(os.environ.get("BULLMQ_DRAIN_DELAY", "5"))
+    stalled_interval = int(os.environ.get("BULLMQ_STALLED_INTERVAL", "30000"))
+
     store = store_from_env()
     sync_redis = redis.Redis.from_url(redis_url)
     publisher = RedisStreamPublisher(sync_redis)
 
-    opts = {"connection": redis_url, "lockDuration": LOCK_DURATION_MS}
+    opts: dict[str, Any] = {
+        "connection": redis_url,
+        "lockDuration": LOCK_DURATION_MS,
+        "drainDelay": drain_delay,
+        "stalledInterval": stalled_interval,
+    }
     workers = [
         Worker(PROFILE_QUEUE, make_profile_processor(store), {**opts, "concurrency": 2}),
         Worker(
@@ -87,7 +95,20 @@ async def main() -> None:
             {**opts, "concurrency": concurrency},
         ),
     ]
+    print(
+        f"[workers] listening on '{PROFILE_QUEUE}', '{TRAIN_QUEUE}' at {redis_url}",
+        flush=True,
+    )
+    return workers, sync_redis
 
+
+async def close_workers(workers: list[Any], sync_redis: Any) -> None:
+    await asyncio.gather(*(w.close() for w in workers))
+    sync_redis.close()
+
+
+async def main() -> None:
+    workers, sync_redis = await start_workers()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -96,15 +117,10 @@ async def main() -> None:
         except NotImplementedError:  # Windows: fall back to KeyboardInterrupt
             pass
 
-    print(
-        f"[workers] listening on '{PROFILE_QUEUE}', '{TRAIN_QUEUE}' at {redis_url}",
-        flush=True,
-    )
     try:
         await stop.wait()
     finally:
-        await asyncio.gather(*(w.close() for w in workers))
-        sync_redis.close()
+        await close_workers(workers, sync_redis)
 
 
 if __name__ == "__main__":

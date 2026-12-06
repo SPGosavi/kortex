@@ -1,8 +1,15 @@
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { Upload } from "@aws-sdk/lib-storage";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import type { Readable } from "node:stream";
+import { PassThrough, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
@@ -85,9 +92,87 @@ export class LocalFileStore implements ObjectStore {
   }
 }
 
-export function createStore(driver: "local" | "s3", localDir?: string): ObjectStore {
+export interface S3StoreOptions {
+  bucket: string;
+  endpoint?: string;
+  region?: string;
+  accessKey?: string;
+  secretKey?: string;
+  forcePathStyle?: boolean;
+}
+
+export class S3Store implements ObjectStore {
+  readonly bucket: string;
+  private readonly client: S3Client;
+
+  constructor(opts: S3StoreOptions, client?: S3Client) {
+    if (!opts.bucket) throw new Error("S3_BUCKET must be set when STORAGE_DRIVER=s3.");
+    this.bucket = opts.bucket;
+    this.client =
+      client ??
+      new S3Client({
+        region: opts.region || "us-east-1",
+        ...(opts.endpoint ? { endpoint: opts.endpoint } : {}),
+        forcePathStyle: opts.forcePathStyle ?? Boolean(opts.endpoint),
+        ...(opts.accessKey && opts.secretKey
+          ? { credentials: { accessKeyId: opts.accessKey, secretAccessKey: opts.secretKey } }
+          : {}),
+      });
+  }
+
+  async putStream(key: string, body: Readable): Promise<{ sizeBytes: number }> {
+    const validKey = validateKey(key);
+    let sizeBytes = 0;
+    const counter = new PassThrough();
+    counter.on("data", (chunk: Buffer | string) => {
+      sizeBytes += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.byteLength;
+    });
+
+    const upload = new Upload({
+      client: this.client,
+      params: { Bucket: this.bucket, Key: validKey, Body: counter },
+    });
+
+    await Promise.all([pipeline(body, counter), upload.done()]);
+    return { sizeBytes };
+  }
+
+  async getBytes(key: string): Promise<Buffer> {
+    const res = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: validateKey(key) }),
+    );
+    if (!res.Body) throw new Error(`Empty body returned for ${key}`);
+    return Buffer.from(await res.Body.transformToByteArray());
+  }
+
+  async exists(key: string): Promise<boolean> {
+    try {
+      await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: validateKey(key) }),
+      );
+      return true;
+    } catch (err) {
+      const meta = (err as { $metadata?: { httpStatusCode?: number }; name?: string }) ?? {};
+      if (meta.$metadata?.httpStatusCode === 404 || meta.name === "NotFound") return false;
+      throw err;
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: this.bucket, Key: validateKey(key) }),
+    );
+  }
+}
+
+export function createStore(
+  driver: "local" | "s3",
+  localDir?: string,
+  s3?: S3StoreOptions,
+): ObjectStore {
   if (driver === "s3") {
-    throw new Error("STORAGE_DRIVER=s3 isn't implemented yet. Use STORAGE_DRIVER=local.");
+    if (!s3) throw new Error("S3 configuration is required when STORAGE_DRIVER=s3.");
+    return new S3Store(s3);
   }
   return new LocalFileStore(localDir || DEFAULT_LOCAL_DIR);
 }
