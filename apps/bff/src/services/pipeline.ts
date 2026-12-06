@@ -10,6 +10,15 @@ const PROBLEM_TYPE_OUT = { classification: "CLASSIFICATION", regression: "REGRES
 
 // ── Enqueue ────────────────────────────────────────────────────────────────
 
+function wakeMlService(): void {
+  const mlUrl = process.env.ML_SERVICE_URL?.trim();
+  if (!mlUrl) return;
+  // Fire-and-forget: wakes sleeping ML web services (e.g. Render free tier) when jobs are queued.
+  void fetch(`${mlUrl.replace(/\/+$/, "")}/health`, {
+    signal: AbortSignal.timeout(60_000),
+  }).catch(() => {});
+}
+
 export async function enqueueProfile(queues: Queues, ds: DataSource): Promise<void> {
   if (!ds.storageKey || !ds.filename) throw new Error(`DataSource ${ds.id} has no stored file`);
   const job: ProfileJob = parseContract("ProfileJob", {
@@ -19,6 +28,7 @@ export async function enqueueProfile(queues: Queues, ds: DataSource): Promise<vo
     sheet_name: ds.sheetName,
   });
   await queues.profile.add("profile", job, { jobId: profileJobId(ds.id) });
+  wakeMlService();
 }
 
 export async function enqueueTrain(
@@ -42,6 +52,7 @@ export async function enqueueTrain(
   });
   // jobId = runId: BullMQ ignores a duplicate add, so re-enqueueing is safe.
   await queues.train.add("train", job, { jobId: run.id });
+  wakeMlService();
 }
 
 // ── Results (the BFF is the only writer to Postgres; workers return contracts) ──
