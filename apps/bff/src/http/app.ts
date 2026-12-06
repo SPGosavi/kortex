@@ -36,8 +36,16 @@ export function createApp(deps: AppDeps): express.Express {
   // Caddy in front (same host or Docker network): trust X-Forwarded-* from private addresses only.
   app.set("trust proxy", "loopback, uniquelocal");
   app.use(
-    pinoHttp({ logger: deps.logger, autoLogging: { ignore: (req) => req.url === "/api/health" } }),
+    pinoHttp({
+      logger: deps.logger,
+      autoLogging: { ignore: (req) => req.url === "/api/health" || req.url === "/api/ping" },
+    }),
   );
+
+  // Lightweight liveness ping (does not query Neon/Postgres so keep-alive checks don't burn CU-hours).
+  app.get("/api/ping", (_req, res) => {
+    res.json({ status: "ok", service: "kortex-bff" });
+  });
 
   app.get("/api/health", async (_req, res) => {
     await Promise.all([deps.db.$queryRaw`SELECT 1`, deps.redis.ping()]);
