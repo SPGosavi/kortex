@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ArchitectureDiagram } from "@/components/ArchitectureDiagram";
+import { KortexMark } from "@/components/KortexMark";
 import { Spinner } from "@/components/states";
 import { authClient } from "@/lib/auth-client";
 import type { Mode } from "@/lib/mode";
@@ -83,7 +84,8 @@ export function LandingShowcase({ signedIn }: { signedIn: boolean }) {
       <header className="topbar">
         <div className="container topbar__inner">
           <Link href="/" className="wordmark">
-            Kortex
+            <KortexMark />
+            <span>Kortex</span>
           </Link>
           <nav className="landing-nav" aria-label="Sections">
             <a href="#workflow">Workflow</a>
@@ -291,7 +293,10 @@ export function LandingShowcase({ signedIn }: { signedIn: boolean }) {
       <footer className="landing-footer">
         <div className="container landing-footer__inner">
           <div>
-            <span className="wordmark">Kortex</span>
+            <span className="wordmark">
+              <KortexMark size={20} />
+              <span>Kortex</span>
+            </span>
             <p>Human-in-the-loop AutoML built with Next.js, Express, BullMQ, and scikit-learn.</p>
           </div>
           <nav className="landing-footer__links" aria-label="Footer">
