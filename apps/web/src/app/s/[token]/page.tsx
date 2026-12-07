@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { compileStepCode, describeStep, type RecipeStepItem } from "@/components/CleanExploreTabs";
+import { KortexMark } from "@/components/KortexMark";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { authClient } from "@/lib/auth-client";
 import { formatCount, formatNumber, formatWhen } from "@/lib/format";
@@ -50,7 +51,8 @@ export default function SharedRunPage() {
       <header className="topbar">
         <div className="container topbar__inner">
           <Link href="/" className="wordmark">
-            Kortex
+            <KortexMark />
+            <span>Kortex</span>
           </Link>
           <span className="chip chip--cool">
             <Share2 size={12} aria-hidden="true" />

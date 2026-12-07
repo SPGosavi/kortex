@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 
+import { KortexMark } from "@/components/KortexMark";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { useMode, type Mode } from "@/lib/mode";
@@ -41,7 +42,8 @@ export function AppShell({ crumbs = [], children }: { crumbs?: Crumb[]; children
       <header className="topbar">
         <div className="container topbar__inner">
           <Link href="/projects" className="wordmark" aria-label="Kortex, your projects">
-            Kortex
+            <KortexMark />
+            <span>Kortex</span>
           </Link>
           {crumbs.length > 0 && (
             <nav className="crumbs" aria-label="Breadcrumb">

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, type FormEvent } from "react";
 
+import { KortexMark } from "@/components/KortexMark";
 import { Spinner } from "@/components/states";
 import { api } from "@/lib/api";
 import { authClient, safeNext } from "@/lib/auth-client";
@@ -49,7 +50,10 @@ function SignIn() {
   return (
     <main className="container auth">
       <section className="auth__pitch" aria-labelledby="pitch">
-        <span className="wordmark">Kortex</span>
+        <span className="wordmark">
+          <KortexMark />
+          <span>Kortex</span>
+        </span>
         {upgrading ? (
           <>
             <h1 id="pitch">Keep the work you did as a guest.</h1>
