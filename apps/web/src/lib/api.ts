@@ -23,7 +23,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, "Kortex can't be reached. Check your connection and try again.");
   }
-  if (res.status === 401 && typeof window !== "undefined" && window.location.pathname !== "/sign-in") {
+  if (
+    res.status === 401 &&
+    typeof window !== "undefined" &&
+    window.location.pathname !== "/sign-in" &&
+    window.location.pathname !== "/" &&
+    !window.location.pathname.startsWith("/s/")
+  ) {
     if (!signingOutRedirect) {
       signingOutRedirect = true;
       // Session expired or invalid: clear the cookie and tell proxy not to bounce back.
@@ -47,6 +53,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+  delete: <T>(path: string) => request<T>("DELETE", path),
 };
 
 /** Multipart upload with progress (fetch can't report upload progress). */

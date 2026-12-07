@@ -96,10 +96,58 @@ export interface TrainingRun {
   classLabels: string[] | null;
   featureImportance: FeatureImportanceItem[] | null;
   error: string | null;
+  shareToken?: string | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
   candidates?: ModelCandidate[];
+}
+
+export interface SharedRun {
+  id: string;
+  shareToken: string;
+  status: RunStatus;
+  targetColumn: string;
+  problemType: ProblemTypeEnum | null;
+  primaryMetric: string | null;
+  cvFolds: number;
+  timeBudgetSec: number;
+  recommendedModel: string | null;
+  featureNames: string[];
+  classLabels: string[] | null;
+  featureImportance: FeatureImportanceItem[] | null;
+  createdAt: string;
+  finishedAt: string | null;
+  dataset: {
+    version: number;
+    recipe: { schema_version?: number; steps?: Record<string, unknown>[] } | null;
+  };
+  dataSource: {
+    filename: string | null;
+    kind: string;
+    rowCount: number | null;
+    columnCount: number | null;
+    leakageWarnings: LeakageWarning[];
+  };
+  candidates: ModelCandidate[];
+  aiSummary: string | null;
+}
+
+export interface AutoFeaturesResponse {
+  problem_type: "classification" | "regression";
+  metric: string;
+  baseline_score: number;
+  final_score: number;
+  steps: Record<string, unknown>[];
+  evaluations: {
+    step_id: string;
+    name: string;
+    kind: string;
+    before_score: number;
+    after_score: number;
+    delta: number;
+    kept: boolean;
+  }[];
 }
 
 export interface CreateRunInput {

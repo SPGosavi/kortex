@@ -10,10 +10,15 @@ const PROBLEM_TYPE_OUT = { classification: "CLASSIFICATION", regression: "REGRES
 
 // ── Enqueue ────────────────────────────────────────────────────────────────
 
-function wakeMlService(): void {
+let lastWakeAt = 0;
+
+export function wakeMlService(): void {
   const mlUrl = process.env.ML_SERVICE_URL?.trim();
   if (!mlUrl) return;
-  // Fire-and-forget: wakes sleeping ML web services (e.g. Render free tier) when jobs are queued.
+  const now = Date.now();
+  if (now - lastWakeAt < 20_000) return;
+  lastWakeAt = now;
+  // Fire-and-forget: wakes sleeping ML web services (e.g. Render free tier) when jobs are queued or polled.
   void fetch(`${mlUrl.replace(/\/+$/, "")}/health`, {
     signal: AbortSignal.timeout(60_000),
   }).catch(() => {});

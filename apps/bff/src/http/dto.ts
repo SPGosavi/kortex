@@ -62,6 +62,7 @@ export const runDto = (run: TrainingRun & { candidates?: ModelCandidate[] }) => 
   classLabels: run.classLabels,
   featureImportance: run.featureImportance,
   error: run.error,
+  shareToken: run.shareToken,
   createdAt: run.createdAt,
   startedAt: run.startedAt,
   finishedAt: run.finishedAt,

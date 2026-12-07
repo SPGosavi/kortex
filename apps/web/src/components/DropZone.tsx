@@ -1,11 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type DragEvent } from "react";
+import { FileSpreadsheet, Globe, Upload as UploadIcon } from "lucide-react";
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
 
+import { Spinner } from "@/components/states";
 import { uploadFile } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
-import { keys } from "@/lib/queries";
+import { keys, useImportUrl } from "@/lib/queries";
 
 const ACCEPT = [".csv", ".xlsx", ".xls"];
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -22,6 +24,24 @@ export function DropZone({ projectId }: { projectId: string }) {
   const [upload, setUpload] = useState<Upload>({ state: "idle" });
   const abort = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const importUrl = useImportUrl(projectId);
+  const [urlInput, setUrlInput] = useState("");
+  const [showUrlForm, setShowUrlForm] = useState(false);
+
+  const handleUrlImport = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = urlInput.trim();
+    if (!trimmed) return;
+    importUrl.mutate(
+      { url: trimmed },
+      {
+        onSuccess: () => {
+          setUrlInput("");
+          setShowUrlForm(false);
+        },
+      },
+    );
+  };
 
   const doUpload = async (file: File, sheetName?: string) => {
     abort.current = new AbortController();
@@ -92,7 +112,9 @@ export function DropZone({ projectId }: { projectId: string }) {
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
     >
-      <h2>Add a spreadsheet</h2>
+      <h2>
+        <UploadIcon size={18} aria-hidden="true" className="inline-icon" /> Add a spreadsheet
+      </h2>
       <p>Drop a .csv or Excel file here, up to {formatBytes(MAX_BYTES)}. Kortex profiles it as soon as it lands.</p>
 
       {upload.state === "pick-sheet" ? (
@@ -142,18 +164,62 @@ export function DropZone({ projectId }: { projectId: string }) {
           </div>
         </div>
       ) : (
-        <label className="btn">
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPT.join(",")}
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              if (file) void start(file);
-            }}
-          />
-          Choose a file
-        </label>
+        <div className="train-form__actions">
+          <label className="btn">
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ACCEPT.join(",")}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                if (file) void start(file);
+              }}
+            />
+            <FileSpreadsheet size={15} aria-hidden="true" />
+            Choose a file
+          </label>
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onClick={() => setShowUrlForm((v) => !v)}
+          >
+            <Globe size={15} aria-hidden="true" />
+            {showUrlForm ? "Hide URL import" : "Import web table"}
+          </button>
+        </div>
+      )}
+
+      {showUrlForm && upload.state === "idle" && (
+        <form className="url-import" onSubmit={handleUrlImport}>
+          <label htmlFor="url-import-input" className="field__help">
+            Paste a public page URL with an HTML table (for example, Wikipedia).
+          </label>
+          <div className="inline-form__row">
+            <input
+              id="url-import-input"
+              type="url"
+              className="input"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://en.wikipedia.org/wiki/..."
+              required
+            />
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={importUrl.isPending || !urlInput.trim()}
+              aria-busy={importUrl.isPending}
+            >
+              {importUrl.isPending && <Spinner />}
+              Extract table
+            </button>
+          </div>
+          {importUrl.isError && (
+            <p className="field__help field__help--error" role="alert">
+              {importUrl.error.message}
+            </p>
+          )}
+        </form>
       )}
 
       {upload.state === "error" && (

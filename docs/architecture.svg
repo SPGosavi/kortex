@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" role="img" aria-label="Kortex three-tier system architecture">
+  <defs>
+    <marker id="arrow-rule" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#5e616a" />
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#f0b44c" />
+    </marker>
+    <marker id="arrow-cool" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#6fb4f0" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="960" height="400" fill="#17191e" rx="10" />
+
+  <line x1="230" y1="24" x2="230" y2="376" stroke="#393c44" stroke-dasharray="4 4" />
+  <line x1="510" y1="24" x2="510" y2="376" stroke="#393c44" stroke-dasharray="4 4" />
+  <line x1="735" y1="24" x2="735" y2="376" stroke="#393c44" stroke-dasharray="4 4" />
+
+  <text x="32" y="42" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Edge and UI</text>
+  <text x="254" y="42" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Node BFF</text>
+  <text x="534" y="42" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Queue and state</text>
+  <text x="758" y="42" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Python ML</text>
+
+  <rect x="32" y="88" width="174" height="112" rx="8" fill="#23262d" stroke="#f0b44c" stroke-width="1.5" />
+  <text x="48" y="118" fill="#f2f3f5" font-size="15" font-weight="600" font-family="system-ui, -apple-system, sans-serif">Next.js 16 Web</text>
+  <text x="48" y="140" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Vercel Hobby proxy</text>
+  <text x="48" y="164" fill="#6fb4f0" font-size="12" font-family="ui-monospace, monospace">/api/* same-origin</text>
+  <text x="48" y="182" fill="#9ea3af" font-size="11" font-family="system-ui, -apple-system, sans-serif">HttpOnly cookies + SSE</text>
+
+  <rect x="32" y="236" width="174" height="84" rx="8" fill="#23262d" stroke="#5e616a" />
+  <text x="48" y="264" fill="#f2f3f5" font-size="14" font-weight="600" font-family="system-ui, -apple-system, sans-serif">Public showcase</text>
+  <text x="48" y="286" fill="#6fb4f0" font-size="12" font-family="ui-monospace, monospace">/ and /s/&lt;token&gt;</text>
+  <text x="48" y="304" fill="#9ea3af" font-size="11" font-family="system-ui, -apple-system, sans-serif">Zero-login read-only</text>
+
+  <rect x="254" y="72" width="232" height="168" rx="8" fill="#23262d" stroke="#5e616a" />
+  <text x="272" y="102" fill="#f2f3f5" font-size="15" font-weight="600" font-family="system-ui, -apple-system, sans-serif">Express 5 BFF</text>
+  <text x="272" y="122" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Render free web service</text>
+  <line x1="272" y1="136" x2="468" y2="136" stroke="#393c44" />
+  <text x="272" y="156" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">Better Auth + guest sessions</text>
+  <text x="272" y="176" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">Busboy streaming uploads</text>
+  <text x="272" y="196" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">SSE progress fan-out</text>
+  <text x="272" y="218" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">Only writer to Postgres</text>
+
+  <rect x="254" y="268" width="232" height="84" rx="8" fill="#23262d" stroke="#5e616a" />
+  <text x="272" y="296" fill="#f2f3f5" font-size="14" font-weight="600" font-family="system-ui, -apple-system, sans-serif">Guarded GenAI</text>
+  <text x="272" y="316" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Groq + Gemini via AI SDK</text>
+  <text x="272" y="336" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">JSON recipe steps only</text>
+
+  <rect x="534" y="72" width="178" height="92" rx="8" fill="#23262d" stroke="#6fb4f0" />
+  <text x="550" y="98" fill="#f2f3f5" font-size="14" font-weight="600" font-family="system-ui, -apple-system, sans-serif">Redis Cloud</text>
+  <text x="550" y="118" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">kortex-profile / train</text>
+  <text x="550" y="136" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">XADD streams + Last-Event-ID</text>
+  <text x="550" y="152" fill="#9ea3af" font-size="11" font-family="system-ui, -apple-system, sans-serif">noeviction + AI cache</text>
+
+  <rect x="534" y="180" width="178" height="78" rx="8" fill="#23262d" stroke="#5e616a" />
+  <text x="550" y="206" fill="#f2f3f5" font-size="14" font-weight="600" font-family="system-ui, -apple-system, sans-serif">Neon Postgres</text>
+  <text x="550" y="226" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Prisma metadata + recipes</text>
+  <text x="550" y="244" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">Zero raw DataFrames</text>
+
+  <rect x="534" y="274" width="178" height="78" rx="8" fill="#23262d" stroke="#5e616a" />
+  <text x="550" y="300" fill="#f2f3f5" font-size="14" font-weight="600" font-family="system-ui, -apple-system, sans-serif">S3 Object Store</text>
+  <text x="550" y="320" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">Supabase / MinIO S3</text>
+  <text x="550" y="338" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">CSVs + .joblib artifacts</text>
+
+  <rect x="758" y="72" width="172" height="280" rx="8" fill="#23262d" stroke="#5e616a" />
+  <text x="774" y="102" fill="#f2f3f5" font-size="15" font-weight="600" font-family="system-ui, -apple-system, sans-serif">ML Slim Container</text>
+  <text x="774" y="122" fill="#9ea3af" font-size="12" font-family="system-ui, -apple-system, sans-serif">512 MB · EMBED_WORKER</text>
+  <line x1="774" y1="136" x2="914" y2="136" stroke="#393c44" />
+  <text x="774" y="160" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">FastAPI routers</text>
+  <text x="774" y="180" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">Python BullMQ worker</text>
+  <text x="774" y="200" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">Recipe sklearn compiler</text>
+  <text x="774" y="220" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">k-fold AutoML + CV</text>
+  <text x="774" y="240" fill="#d0d3db" font-size="12" font-family="system-ui, -apple-system, sans-serif">Auto features + codegen</text>
+  <line x1="774" y1="262" x2="914" y2="262" stroke="#393c44" />
+  <text x="774" y="286" fill="#6fb4f0" font-size="11" font-family="ui-monospace, monospace">Pydantic -&gt; Ajv</text>
+  <text x="774" y="304" fill="#9ea3af" font-size="11" font-family="system-ui, -apple-system, sans-serif">Generated TS contracts</text>
+  <text x="774" y="330" fill="#f0b44c" font-size="11" font-family="ui-monospace, monospace">Auto-wakes on /health</text>
+
+  <line x1="206" y1="142" x2="250" y2="142" stroke="#f0b44c" stroke-width="1.5" marker-end="url(#arrow-amber)" />
+  <path d="M 206 278 L 228 278 L 228 192 L 250 192" fill="none" stroke="#5e616a" stroke-width="1.2" marker-end="url(#arrow-rule)" />
+  <line x1="370" y1="240" x2="370" y2="264" stroke="#5e616a" stroke-width="1.2" marker-end="url(#arrow-rule)" />
+  <line x1="486" y1="118" x2="530" y2="118" stroke="#6fb4f0" stroke-width="1.5" marker-end="url(#arrow-cool)" />
+  <path d="M 486 168 L 508 168 L 508 218 L 530 218" fill="none" stroke="#5e616a" stroke-width="1.2" marker-end="url(#arrow-rule)" />
+  <path d="M 486 210 L 502 210 L 502 310 L 530 310" fill="none" stroke="#5e616a" stroke-width="1.2" marker-end="url(#arrow-rule)" />
+  <line x1="712" y1="118" x2="754" y2="118" stroke="#6fb4f0" stroke-width="1.5" marker-end="url(#arrow-cool)" marker-start="url(#arrow-cool)" />
+  <line x1="712" y1="312" x2="754" y2="312" stroke="#5e616a" stroke-width="1.2" marker-end="url(#arrow-rule)" marker-start="url(#arrow-rule)" />
+</svg>

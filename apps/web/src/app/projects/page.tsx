@@ -1,5 +1,6 @@
 "use client";
 
+import { FolderPlus, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -97,7 +98,7 @@ function NewProject({ primary }: { primary: boolean }) {
           disabled={create.isPending}
           aria-busy={create.isPending}
         >
-          {create.isPending && <Spinner />}
+          {create.isPending ? <Spinner /> : <FolderPlus size={14} aria-hidden="true" />}
           Create project
         </button>
       </div>
@@ -128,7 +129,7 @@ function FirstProject() {
                 disabled={start.isPending}
                 aria-busy={start.isPending && start.variables?.id === first.id}
               >
-                {start.isPending && start.variables?.id === first.id && <Spinner />}
+                {start.isPending && start.variables?.id === first.id ? <Spinner /> : <Sparkles size={14} aria-hidden="true" />}
                 Open {first.name}
               </button>
               {rest.map((s) => (

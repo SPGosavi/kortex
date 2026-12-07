@@ -14,7 +14,9 @@ import type {
   PredictResponse,
   Project,
   Sample,
+  SharedRun,
   TrainingRun,
+  AutoFeaturesResponse,
 } from "./types";
 
 export const keys = {
@@ -24,6 +26,7 @@ export const keys = {
   source: (id: string) => ["source", id] as const,
   runs: (projectId: string) => ["runs", projectId] as const,
   run: (id: string) => ["run", id] as const,
+  sharedRun: (token: string) => ["shared-run", token] as const,
   samples: ["samples"] as const,
 };
 
@@ -164,3 +167,46 @@ export function useDatasetExplore(dataSourceId: string) {
       api.post<DatasetExploreResponse>(`/data-sources/${dataSourceId}/explore`, body),
   });
 }
+
+export function useAutoFeatures(dataSourceId: string) {
+  return useMutation({
+    mutationFn: (body: {
+      targetColumn: string;
+      recipe?: { schema_version: 1; steps: Record<string, unknown>[] };
+      cvFolds?: number;
+      maxFeatures?: number;
+    }) => api.post<AutoFeaturesResponse>(`/data-sources/${dataSourceId}/auto-features`, body),
+  });
+}
+
+export function useImportUrl(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { url: string; tableIndex?: number }) =>
+      api.post<DataSourceSummary>(`/projects/${projectId}/import-url`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.sources(projectId) }),
+  });
+}
+
+export function useShareRun(runId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ shareToken: string; path: string }>(`/runs/${runId}/share`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.run(runId) }),
+  });
+}
+
+export function useRevokeShareRun(runId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete<{ ok: boolean }>(`/runs/${runId}/share`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.run(runId) }),
+  });
+}
+
+export const useSharedRun = (token: string) =>
+  useQuery({
+    queryKey: keys.sharedRun(token),
+    queryFn: () => api.get<SharedRun>(`/shared/${encodeURIComponent(token)}`),
+    enabled: Boolean(token),
+  });

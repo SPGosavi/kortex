@@ -1,6 +1,12 @@
-import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 
-// The proxy sends visitors to /projects or /sign-in before this renders.
-export default function Home() {
-  redirect("/projects");
+import { LandingShowcase } from "@/components/LandingShowcase";
+
+export default async function HomePage() {
+  const store = await cookies();
+  const hasSession = Boolean(
+    store.get("__Secure-better-auth.session_token")?.value ||
+      store.get("better-auth.session_token")?.value,
+  );
+  return <LandingShowcase signedIn={hasSession} />;
 }

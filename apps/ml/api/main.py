@@ -13,7 +13,7 @@ import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from core.automl import AutoMLEngine, ProblemType
+from core.automl import AutoMLEngine, ProblemType, propose_auto_features
 from core.automl.explain import FeatureImportance, explain_model
 from core.codegen import generate_export_bundle
 from core.ingestion import load_csv_bytes, load_excel_bytes
@@ -22,6 +22,7 @@ from core.profiling import DatasetProfile, profile_dataframe
 from core.recipe import Recipe, ValidationIssue
 from core.recipe.ops import apply_reshape_steps, fit_step, transform_step
 from core.storage import store_from_env
+from core.web_import import extract_html_table_from_url
 
 
 @asynccontextmanager
@@ -380,4 +381,68 @@ def explore_dataset(req: DatasetExploreRequest) -> dict[str, Any]:
         "correlation": correlation,
         "target_column": req.target_column,
         "target_relations": target_relations,
+    }
+
+
+class ProposeFeaturesRequest(BaseModel):
+    storage_key: str
+    filename: str
+    sheet_name: str | None = None
+    target_column: str
+    problem_type: ProblemType | None = None
+    primary_metric: str | None = None
+    recipe: Recipe | None = None
+    cv_folds: int = 3
+    max_features: int = 3
+
+
+@app.post("/features/propose")
+def propose_features(req: ProposeFeaturesRequest) -> dict[str, Any]:
+    df = _load_stored_dataframe(req.storage_key, req.filename, req.sheet_name)
+    if req.target_column not in df.columns:
+        raise HTTPException(status_code=400, detail=f"Target '{req.target_column}' not in columns")
+    try:
+        result = propose_auto_features(
+            df,
+            target_column=req.target_column,
+            problem_type=req.problem_type,
+            primary_metric=req.primary_metric,
+            recipe=req.recipe,
+            cv_folds=max(2, min(5, req.cv_folds)),
+            max_features=max(1, min(3, req.max_features)),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return result.to_dict()
+
+
+class ImportUrlRequest(BaseModel):
+    url: str
+    table_index: int = 0
+    storage_key: str
+
+
+@app.post("/import-url")
+def import_url_table(req: ImportUrlRequest) -> dict[str, Any]:
+    try:
+        extracted = extract_html_table_from_url(req.url, table_index=req.table_index)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not fetch URL table: {exc}") from exc
+
+    store = store_from_env()
+    try:
+        store.put_bytes(req.storage_key, extracted.csv_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {
+        "filename": extracted.filename,
+        "size_bytes": len(extracted.csv_bytes),
+        "row_count": extracted.row_count,
+        "column_count": extracted.column_count,
+        "table_index": extracted.table_index,
+        "tables_found": extracted.tables_found,
+        "extractor": extracted.extractor,
     }
