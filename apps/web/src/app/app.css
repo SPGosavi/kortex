@@ -18,6 +18,7 @@
 .topbar { position: sticky; top: 0; z-index: var(--z-sticky-nav); background: var(--color-paper); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .topbar__inner { display: flex; align-items: center; gap: var(--space-lg); min-height: var(--bar-height); }
 .wordmark { display: inline-flex; align-items: center; gap: var(--space-xs); font-family: var(--font-display); font-weight: 500; font-size: var(--text-lg); letter-spacing: var(--tracking-display); text-decoration: none; color: var(--color-ink); }
+.wordmark--hero { font-size: var(--text-xl); gap: var(--space-sm); }
 .wordmark__mark { flex-shrink: 0; }
 .wordmark:hover { color: var(--color-ink-2); }
 .crumbs { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; color: var(--color-muted); font-size: var(--text-sm); }

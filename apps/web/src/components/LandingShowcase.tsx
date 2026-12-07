@@ -83,8 +83,8 @@ export function LandingShowcase({ signedIn }: { signedIn: boolean }) {
     <div className="landing">
       <header className="topbar">
         <div className="container topbar__inner">
-          <Link href="/" className="wordmark">
-            <KortexMark />
+          <Link href="/" className="wordmark wordmark--hero">
+            <KortexMark size={30} />
             <span>Kortex</span>
           </Link>
           <nav className="landing-nav" aria-label="Sections">
@@ -293,8 +293,8 @@ export function LandingShowcase({ signedIn }: { signedIn: boolean }) {
       <footer className="landing-footer">
         <div className="container landing-footer__inner">
           <div>
-            <span className="wordmark">
-              <KortexMark size={20} />
+            <span className="wordmark wordmark--hero">
+              <KortexMark size={26} />
               <span>Kortex</span>
             </span>
             <p>Human-in-the-loop AutoML built with Next.js, Express, BullMQ, and scikit-learn.</p>
