@@ -13,7 +13,7 @@ export function KortexMark({ size = 22 }: { size?: number }) {
         y="3"
         width="26"
         height="26"
-        rx="6.5"
+        rx="4.5"
         fill="var(--color-accent)"
         transform="rotate(12 16 16)"
       />
