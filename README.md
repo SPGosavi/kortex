@@ -1,8 +1,38 @@
-# Kortex
+<div align="center">
 
-**Live Demo:** [https://kortex-omega.vercel.app](https://kortex-omega.vercel.app) · **Sample Run:** [https://kortex-omega.vercel.app/s/demo](https://kortex-omega.vercel.app/s/demo)
+<h1>
+  <img src="apps/web/src/app/icon.svg" width="32" height="32" alt="Kortex logo" valign="middle" />
+  &nbsp;Kortex
+</h1>
 
-Upload a spreadsheet (or import an HTML table from a public URL), inspect what is in it, review every cleaning and feature step, train multiple cross-validated models, choose the winner yourself, and export a runnable package.
+<p>
+  <a href="https://github.com/SPGosavi/kortex/actions/workflows/ci.yml"><img src="https://github.com/SPGosavi/kortex/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/Next.js-16%20App%20Router-000000?style=flat" alt="Next.js 16 App Router" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat" alt="TypeScript 5.x" />
+  <img src="https://img.shields.io/badge/Backend-Express%205%20%2B%20Node%2022-339933?style=flat" alt="Express 5 + Node 22" />
+  <img src="https://img.shields.io/badge/ML-FastAPI%20%2B%20scikit--learn-009688?style=flat" alt="FastAPI + scikit-learn" />
+  <br />
+  <img src="https://img.shields.io/badge/Database-PostgreSQL%20%2B%20Prisma-4169E1?style=flat" alt="PostgreSQL + Prisma" />
+  <img src="https://img.shields.io/badge/Queue-BullMQ%20%2B%20Redis%20Streams-DC382D?style=flat" alt="BullMQ + Redis Streams" />
+  <img src="https://img.shields.io/badge/AI-Groq%20%2B%20Gemini-F55036?style=flat" alt="Groq + Gemini" />
+</p>
+
+<h3>Human-in-the-Loop AutoML with Verifiable Recipes &amp; Live Cross-Validation</h3>
+
+<p>
+  Kortex bridges the gap between raw spreadsheets and production-ready ML models without hiding the work. Users upload a CSV, Excel sheet, or public web table, review leakage checks and AI-proposed cleaning steps, compare cross-validated models streaming live, and export a standalone runnable pipeline.
+</p>
+
+<p>
+  <a href="https://kortex-omega.vercel.app"><strong>Live Demo</strong></a> ·
+  <a href="https://kortex-omega.vercel.app/s/demo"><strong>Sample Run</strong></a> ·
+  <a href="docs/ARCHITECTURE.md"><strong>Architecture</strong></a> ·
+  <a href="docs/DECISIONS.md"><strong>ADRs</strong></a>
+</p>
+
+</div>
+
+---
 
 ![Kortex System Architecture](docs/architecture.svg)
 
