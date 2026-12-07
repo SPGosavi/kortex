@@ -1,7 +1,7 @@
 <div align="center">
 
 <h1>
-  <img src="apps/web/src/app/icon.svg" width="32" height="32" alt="Kortex logo" valign="middle" />
+  <img src="apps/web/src/app/icon.svg" width="42" height="42" alt="Kortex logo" valign="middle" />
   &nbsp;Kortex
 </h1>
 
