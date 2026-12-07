@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { AppShell } from "@/components/AppShell";
+import { ColdStartBanner } from "@/components/ColdStartBanner";
 import { DropZone } from "@/components/DropZone";
 import { EmptyState, ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { formatBytes, formatCount, formatNumber, formatWhen } from "@/lib/format";
@@ -104,15 +105,18 @@ const STATUS: Record<DataSourceStatus, { label: string; chip: string }> = {
 
 function DataSources({ projectId }: { projectId: string }) {
   const sources = useDataSources(projectId);
+  const isProfiling = Boolean(sources.data?.some((d) => d.status === "PROFILING"));
 
   return (
     <section className="region" aria-labelledby="sources-head">
       <div className="region__head">
         <h2 id="sources-head">Data sources</h2>
-        {sources.data?.some((d) => d.status === "PROFILING") && (
-          <p role="status">Profiling runs in the background. This list updates by itself.</p>
+        {isProfiling && (
+          <p role="status">Profiling runs in the background. This list updates automatically.</p>
         )}
       </div>
+
+      <ColdStartBanner active={isProfiling} stage="profiling" />
 
       {sources.isLoading && <TableSkeleton rows={2} label="Loading data sources" />}
       {sources.isError && <ErrorState error={sources.error} onRetry={() => sources.refetch()} />}

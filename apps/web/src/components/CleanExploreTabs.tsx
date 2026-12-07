@@ -1,14 +1,17 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowDown, ArrowUp, Check, Cpu, Eye, Sparkles, Trash2, Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AiNarration } from "@/components/AiNarration";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
+import { useToast } from "@/components/Toast";
 import { api } from "@/lib/api";
 import { formatCount, formatNumber } from "@/lib/format";
 import { type Mode } from "@/lib/mode";
-import { useDatasetExplore, useDatasetPreview } from "@/lib/queries";
+import { useAutoFeatures, useDatasetExplore, useDatasetPreview } from "@/lib/queries";
 import type { ColumnProfile, LeakageWarning } from "@/lib/types";
 
 export interface RecipeStepItem {
@@ -37,7 +40,7 @@ export function buildInitialPendingSteps(warnings: LeakageWarning[]): RecipeStep
   ];
 }
 
-function describeStep(step: RecipeStepItem): string {
+export function describeStep(step: RecipeStepItem): string {
   const cols = Array.isArray(step.columns) ? (step.columns as string[]).join(", ") : "";
   switch (step.op) {
     case "drop_columns":
@@ -58,12 +61,14 @@ function describeStep(step: RecipeStepItem): string {
       return `Scale numbers in ${cols} (${String(step.method ?? "standard")})`;
     case "clip_outliers":
       return `Clip outliers in ${cols} (${String(step.method ?? "iqr")})`;
+    case "derive":
+      return `Engineer feature: ${String(step.name ?? "derived")}`;
     default:
       return step.op;
   }
 }
 
-function compileStepCode(step: RecipeStepItem): string {
+export function compileStepCode(step: RecipeStepItem): string {
   const cols = JSON.stringify(step.columns ?? []);
   switch (step.op) {
     case "drop_columns":
@@ -86,6 +91,8 @@ function compileStepCode(step: RecipeStepItem): string {
       return `StandardScaler()  # method=${JSON.stringify(step.method ?? "standard")}, columns=${cols}`;
     case "clip_outliers":
       return `StepTransformer(ClipOutliersStep(columns=${cols}, method=${JSON.stringify(step.method ?? "iqr")}))`;
+    case "derive":
+      return `StepTransformer(DeriveStep(name=${JSON.stringify(step.name ?? "feature")}, expr=${JSON.stringify(step.expr ?? {})}))`;
     default:
       return `StepTransformer(${step.op})`;
   }
@@ -111,7 +118,9 @@ export function CleanTab({
   mode: Mode;
 }) {
   const qc = useQueryClient();
+  const { notify } = useToast();
   const preview = useDatasetPreview(dataSourceId);
+  const autoFeatures = useAutoFeatures(dataSourceId);
   const [undoStack, setUndoStack] = useState<RecipeStepItem[][]>([]);
   const [op, setOp] = useState("drop_columns");
   const [col, setCol] = useState(columns[0]?.name ?? "");
@@ -232,6 +241,32 @@ export function CleanTab({
     });
   };
 
+  const runAutoFeatures = () => {
+    if (!targetColumn) return;
+    autoFeatures.mutate(
+      {
+        targetColumn,
+        recipe: steps.length > 0 ? { schema_version: 1, steps } : undefined,
+      },
+      {
+        onSuccess: (data) => {
+          const existingIds = new Set([...steps, ...pendingSteps].map((s) => s.id));
+          const fresh = (data.steps as RecipeStepItem[]).filter((s) => !existingIds.has(s.id));
+          if (fresh.length > 0) {
+            onPendingChange([...pendingSteps, ...fresh]);
+            notify(
+              `Proposed ${fresh.length} CV-verified feature${fresh.length === 1 ? "" : "s"}`,
+              "ok",
+            );
+          } else {
+            notify("No candidate transforms improved the baseline CV score.", "info");
+          }
+        },
+        onError: (err) => notify(err.message, "bad"),
+      },
+    );
+  };
+
   return (
     <div className="region">
       {pendingSteps.length > 0 && (
@@ -242,27 +277,39 @@ export function CleanTab({
               <p>Review before applying. Nothing runs automatically.</p>
             </div>
             <button type="button" className="btn btn--primary" onClick={acceptAllPending}>
+              <Check size={14} aria-hidden="true" />
               Accept all safe ({pendingSteps.length})
             </button>
           </div>
           <ul className="step-list">
-            {pendingSteps.map((p) => (
-              <li key={p.id} className="step-item step-item--pending">
-                <div>
-                  <span className="table__name">{describeStep(p)}</span>
-                  {p.reason && <span className="table__sub">{p.reason}</span>}
-                  {mode === "learn" && <code className="table__sub measured">{compileStepCode(p)}</code>}
-                </div>
-                <div className="train-form__actions">
-                  <button type="button" className="btn btn--primary" onClick={() => acceptPending(p)}>
-                    Accept
-                  </button>
-                  <button type="button" className="btn btn--quiet" onClick={() => rejectPending(p.id)}>
-                    Reject
-                  </button>
-                </div>
-              </li>
-            ))}
+            <AnimatePresence initial={false}>
+              {pendingSteps.map((p) => (
+                <motion.li
+                  key={p.id}
+                  className="step-item step-item--pending"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  <div>
+                    <span className="table__name">{describeStep(p)}</span>
+                    {p.reason && <span className="table__sub">{p.reason}</span>}
+                    {mode === "learn" && <code className="table__sub measured">{compileStepCode(p)}</code>}
+                  </div>
+                  <div className="train-form__actions">
+                    <button type="button" className="btn btn--primary" onClick={() => acceptPending(p)}>
+                      <Check size={14} aria-hidden="true" />
+                      Accept
+                    </button>
+                    <button type="button" className="btn btn--quiet" onClick={() => rejectPending(p.id)}>
+                      <X size={14} aria-hidden="true" />
+                      Reject
+                    </button>
+                  </div>
+                </motion.li>
+              ))}
+            </AnimatePresence>
           </ul>
         </section>
       )}
@@ -345,14 +392,26 @@ export function CleanTab({
             disabled={suggest.isPending}
             aria-busy={suggest.isPending}
           >
-            {suggest.isPending && <Spinner />}
+            {suggest.isPending ? <Spinner /> : <Sparkles size={14} aria-hidden="true" />}
             Suggest cleaning steps (AI)
           </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={runAutoFeatures}
+            disabled={!targetColumn || autoFeatures.isPending}
+            aria-busy={autoFeatures.isPending}
+            title={targetColumn ? `Evaluate ratio, log1p, and date features against ${targetColumn}` : "Select a target first"}
+          >
+            {autoFeatures.isPending ? <Spinner /> : <Cpu size={14} aria-hidden="true" />}
+            Auto-engineer features
+          </button>
           <button type="button" className="btn btn--primary" onClick={runPreview} disabled={preview.isPending}>
-            {preview.isPending && <Spinner />}
+            {preview.isPending ? <Spinner /> : <Eye size={14} aria-hidden="true" />}
             Preview changes
           </button>
           <button type="button" className="btn btn--quiet" onClick={undo} disabled={undoStack.length === 0}>
+            <Undo2 size={14} aria-hidden="true" />
             Undo
           </button>
         </div>
@@ -381,7 +440,8 @@ export function CleanTab({
                   {mode === "learn" && <code className="table__sub measured">{compileStepCode(s)}</code>}
                 </div>
                 <div className="train-form__actions">
-                  <button type="button" className="btn btn--quiet" onClick={() => move(idx, -1)} disabled={idx === 0}>
+                  <button type="button" className="btn btn--quiet" onClick={() => move(idx, -1)} disabled={idx === 0} aria-label="Move step up">
+                    <ArrowUp size={14} aria-hidden="true" />
                     Up
                   </button>
                   <button
@@ -389,14 +449,18 @@ export function CleanTab({
                     className="btn btn--quiet"
                     onClick={() => move(idx, 1)}
                     disabled={idx === steps.length - 1}
+                    aria-label="Move step down"
                   >
+                    <ArrowDown size={14} aria-hidden="true" />
                     Down
                   </button>
                   <button
                     type="button"
                     className="btn btn--quiet"
                     onClick={() => commit(steps.filter((item) => item.id !== s.id))}
+                    aria-label="Remove step"
                   >
+                    <Trash2 size={14} aria-hidden="true" />
                     Remove
                   </button>
                 </div>

@@ -1,12 +1,15 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { Award, Check, Copy, Download, ExternalLink, Share2, SlidersHorizontal, Target } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 
 import { AiNarration, LearnDeepDive } from "@/components/AiNarration";
 import { AppShell } from "@/components/AppShell";
+import { ColdStartBanner } from "@/components/ColdStartBanner";
 import { ErrorState, Spinner, TableSkeleton } from "@/components/states";
 import { useToast } from "@/components/Toast";
 import { formatNumber, formatPct, formatWhen } from "@/lib/format";
@@ -17,8 +20,10 @@ import {
   useExportBundle,
   usePredict,
   useProject,
+  useRevokeShareRun,
   useRun,
   useSelectCandidate,
+  useShareRun,
 } from "@/lib/queries";
 import type { FeatureImportanceItem, ModelCandidate, RunStatus, TrainingRun } from "@/lib/types";
 
@@ -56,6 +61,24 @@ export default function RunPage() {
   const run = runQuery.data;
   const project = useProject(run?.projectId ?? "");
   const cancelRun = useCancelRun(id);
+  const shareRun = useShareRun(id);
+  const revokeShare = useRevokeShareRun(id);
+  const { notify } = useToast();
+
+  const handleShare = () => {
+    shareRun.mutate(undefined, {
+      onSuccess: async (data) => {
+        const fullUrl = `${window.location.origin}${data.path}`;
+        try {
+          await navigator.clipboard.writeText(fullUrl);
+          notify("Public read-only link copied to clipboard", "ok");
+        } catch {
+          notify(`Share link ready: ${data.path}`, "ok");
+        }
+      },
+      onError: (err) => notify(err.message, "bad"),
+    });
+  };
 
   const activeStatus = liveStatus ?? run?.status;
   const isActive = activeStatus === "QUEUED" || activeStatus === "RUNNING";
@@ -130,6 +153,40 @@ export default function RunPage() {
                 {isActive && <Spinner />}
                 {RUN_STATUS[activeStatus ?? run.status].label}
               </span>
+              {showResults && (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handleShare}
+                    disabled={shareRun.isPending}
+                    aria-busy={shareRun.isPending}
+                  >
+                    {run.shareToken ? <Copy size={14} aria-hidden="true" /> : <Share2 size={14} aria-hidden="true" />}
+                    {run.shareToken ? "Copy share link" : "Share run"}
+                  </button>
+                  {run.shareToken && (
+                    <>
+                      <Link className="btn btn--quiet" href={`/s/${run.shareToken}`} target="_blank">
+                        Open public view
+                        <ExternalLink size={14} aria-hidden="true" />
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn--quiet"
+                        onClick={() =>
+                          revokeShare.mutate(undefined, {
+                            onSuccess: () => notify("Public share link revoked", "info"),
+                          })
+                        }
+                        disabled={revokeShare.isPending}
+                      >
+                        Revoke
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
               {isActive && (
                 <button
                   type="button"
@@ -191,7 +248,10 @@ export default function RunPage() {
           )}
 
           {showLiveLeaderboard && (
-            <LiveLeaderboard rows={liveRows} metric={run.primaryMetric ?? "score"} status={activeStatus ?? run.status} />
+            <>
+              <ColdStartBanner active={activeStatus === "QUEUED"} stage="training" />
+              <LiveLeaderboard rows={liveRows} metric={run.primaryMetric ?? "score"} status={activeStatus ?? run.status} />
+            </>
           )}
 
           {showResults && (
@@ -203,6 +263,7 @@ export default function RunPage() {
                   aria-selected={tab === "compare"}
                   onClick={() => setTab("compare")}
                 >
+                  <SlidersHorizontal size={14} aria-hidden="true" className="inline-icon" />
                   Compare models
                 </button>
                 <button
@@ -211,6 +272,7 @@ export default function RunPage() {
                   aria-selected={tab === "predict"}
                   onClick={() => setTab("predict")}
                 >
+                  <Target size={14} aria-hidden="true" className="inline-icon" />
                   Predict
                 </button>
                 <button
@@ -219,6 +281,7 @@ export default function RunPage() {
                   aria-selected={tab === "export"}
                   onClick={() => setTab("export")}
                 >
+                  <Download size={14} aria-hidden="true" className="inline-icon" />
                   Export
                 </button>
               </div>
@@ -370,8 +433,18 @@ function CompareView({ run, mode }: { run: TrainingRun; mode: Mode }) {
                     <button type="button" className="link" onClick={() => setInspectedId(c.id)}>
                       {c.algorithm}
                     </button>{" "}
-                    {c.isRecommended && <span className="chip chip--cool">Recommended</span>}{" "}
-                    {c.isSelected && <span className="chip chip--amber">Selected</span>}
+                    {c.isRecommended && (
+                      <span className="chip chip--cool">
+                        <Award size={12} aria-hidden="true" />
+                        Recommended
+                      </span>
+                    )}{" "}
+                    {c.isSelected && (
+                      <span className="chip chip--amber">
+                        <Check size={12} aria-hidden="true" />
+                        Selected
+                      </span>
+                    )}
                     {c.error && <span className="table__sub">{c.error}</span>}
                   </th>
                   <td data-label="Status">
@@ -501,7 +574,12 @@ function FeatureImportanceSection({ items, mode }: { items: FeatureImportanceIte
               <li key={item.feature} className="bar-list__item">
                 <span className="table__name">{item.feature}</span>
                 <span className="share__bar" aria-hidden="true">
-                  <span className="share__fill" style={{ ["--share" as string]: share }} />
+                  <motion.span
+                    className="share__fill"
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: share }}
+                    transition={{ duration: 0.35 }}
+                  />
                 </span>
                 <span className="measured measured--ink">
                   {formatNumber(item.importance)}

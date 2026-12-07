@@ -1,11 +1,13 @@
 "use client";
 
+import { AlertTriangle, BarChart3, Database, FlaskConical, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AiNarration } from "@/components/AiNarration";
 import { AppShell } from "@/components/AppShell";
+import { ColdStartBanner } from "@/components/ColdStartBanner";
 import {
   buildInitialPendingSteps,
   CleanTab,
@@ -64,6 +66,7 @@ function Profile({ ds }: { ds: DataSource }) {
     return (
       <>
         <Head ds={ds} />
+        <ColdStartBanner active stage="profiling" />
         <ProfileSkeleton label={`Profiling ${ds.filename}. Its columns appear here when it finishes.`} visible />
       </>
     );
@@ -129,15 +132,19 @@ function Profile({ ds }: { ds: DataSource }) {
 
       <div className="tabs region" role="tablist" aria-label="Dataset workflow">
         <button type="button" role="tab" aria-selected={tab === "profile"} onClick={() => setTab("profile")}>
+          <Database size={14} aria-hidden="true" className="inline-icon" />
           Profile
         </button>
         <button type="button" role="tab" aria-selected={tab === "clean"} onClick={() => setTab("clean")}>
+          <Wand2 size={14} aria-hidden="true" className="inline-icon" />
           Clean{steps.length > 0 ? ` (${steps.length})` : ""}
         </button>
         <button type="button" role="tab" aria-selected={tab === "explore"} onClick={() => setTab("explore")}>
+          <BarChart3 size={14} aria-hidden="true" className="inline-icon" />
           Explore
         </button>
         <button type="button" role="tab" aria-selected={tab === "train"} onClick={() => setTab("train")}>
+          <FlaskConical size={14} aria-hidden="true" className="inline-icon" />
           Train
         </button>
       </div>
@@ -247,6 +254,7 @@ function Warnings({ warnings }: { warnings: LeakageWarning[] }) {
   return (
     <p className="check-line" role="note">
       <span className="chip chip--amber">
+        <AlertTriangle size={12} aria-hidden="true" />
         {warnings.length === 1 ? "1 column to check" : `${warnings.length} columns to check`}
       </span>{" "}
       before training:{" "}

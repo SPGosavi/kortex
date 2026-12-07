@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "framer-motion";
 import { useState, type ReactNode } from "react";
 
 import { ToastProvider } from "@/components/Toast";
@@ -23,10 +24,12 @@ export function Providers({ children }: { children: ReactNode }) {
       }),
   );
   return (
-    <QueryClientProvider client={client}>
-      <ModeProvider>
-        <ToastProvider>{children}</ToastProvider>
-      </ModeProvider>
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={client}>
+        <ModeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ModeProvider>
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }

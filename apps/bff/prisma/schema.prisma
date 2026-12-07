@@ -125,6 +125,7 @@ model TrainingRun {
   classLabels       Json?
   featureImportance Json?
   error             String?
+  shareToken        String?          @unique
   startedAt         DateTime?
   finishedAt        DateTime?
   createdAt         DateTime         @default(now())

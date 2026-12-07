@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -11,11 +11,12 @@ import { requireUser } from "../auth/index.js";
 import { createMlClient } from "../ml.js";
 import { cancelKey } from "../queues/progress.js";
 import type { Queues } from "../queues/queues.js";
-import { enqueueProfile, enqueueTrain } from "../services/pipeline.js";
+import { enqueueProfile, enqueueTrain, wakeMlService } from "../services/pipeline.js";
 import { findSample, listSamples, openSample } from "../samples.js";
 import { datasetKey, type ObjectStore } from "../storage.js";
 import { aiRouter } from "./aiRoutes.js";
-import { dataSourceDto, dataSourceSummaryDto, projectDto, runDto } from "./dto.js";
+import { DEMO_SHARED_RUN } from "./demoSnapshot.js";
+import { candidateDto, dataSourceDto, dataSourceSummaryDto, projectDto, runDto } from "./dto.js";
 import { HttpError, notFound } from "./errors.js";
 import { ownedDataSource, ownedProject, ownedRun } from "./ownership.js";
 import { runEventsHandler } from "./sse.js";
@@ -69,6 +70,22 @@ const ExploreBody = z.object({
     .optional(),
 });
 
+const AutoFeaturesBody = z.object({
+  targetColumn: z.string().min(1),
+  problemType: z.enum(["CLASSIFICATION", "REGRESSION"]).optional(),
+  primaryMetric: z.string().min(1).max(32).optional(),
+  recipe: z
+    .looseObject({ steps: z.array(z.record(z.string(), z.unknown())).max(100) })
+    .optional(),
+  cvFolds: z.number().int().min(2).max(5).default(3),
+  maxFeatures: z.number().int().min(1).max(3).default(3),
+});
+
+const ImportUrlBody = z.object({
+  url: z.url().max(2000),
+  tableIndex: z.number().int().min(0).max(20).default(0),
+});
+
 export function apiRouter(deps: RouteDeps): Router {
   const { db, queues, store, redis, logger } = deps;
   const r = Router();
@@ -103,6 +120,7 @@ export function apiRouter(deps: RouteDeps): Router {
       where: { projectId: project.id },
       orderBy: { createdAt: "desc" },
     });
+    if (sources.some((s) => s.status === "PROFILING")) wakeMlService();
     res.json(sources.map(dataSourceSummaryDto));
   });
 
@@ -114,6 +132,7 @@ export function apiRouter(deps: RouteDeps): Router {
       orderBy: { createdAt: "desc" },
       include: { candidates: { orderBy: { rank: "asc" } } },
     });
+    if (runs.some((run) => run.status === "QUEUED")) wakeMlService();
     res.json(runs.map(runDto));
   });
 
@@ -181,9 +200,46 @@ export function apiRouter(deps: RouteDeps): Router {
     res.status(202).json(dataSourceDto(ds));
   });
 
+  r.post("/projects/:id/import-url", async (req, res) => {
+    const user = requireUser(req);
+    const project = await ownedProject(db, user.id, req.params.id);
+    const body = ImportUrlBody.parse(req.body);
+    const id = randomUUID();
+    const key = datasetKey(id, "web_table.csv");
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/import-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: body.url,
+        table_index: body.tableIndex,
+        storage_key: key,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = (await mlRes.json().catch(() => null)) as { detail?: string } | null;
+      throw new HttpError(
+        mlRes.status >= 400 && mlRes.status < 500 ? 400 : 502,
+        detail?.detail ?? `URL import failed (${mlRes.status})`,
+      );
+    }
+    const extracted = (await mlRes.json()) as {
+      filename: string;
+      size_bytes: number;
+    };
+    const ds = await registerDataSource(project.id, id, {
+      key,
+      filename: extracted.filename || "web_table.csv",
+      sizeBytes: extracted.size_bytes,
+    });
+    res.status(202).json(dataSourceDto(ds));
+  });
+
   r.get("/data-sources/:id", async (req, res) => {
     const user = requireUser(req);
-    res.json(dataSourceDto(await ownedDataSource(db, user.id, req.params.id)));
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    if (ds.status === "PROFILING") wakeMlService();
+    res.json(dataSourceDto(ds));
   });
 
   r.post("/excel/sheets", async (req, res) => {
@@ -203,6 +259,38 @@ export function apiRouter(deps: RouteDeps): Router {
     if (!mlRes.ok) {
       const detail = await mlRes.text().catch(() => "");
       throw new HttpError(400, `Could not read Excel sheets (${mlRes.status}): ${detail}`);
+    }
+    res.json(await mlRes.json());
+  });
+
+  r.post("/data-sources/:id/auto-features", async (req, res) => {
+    const user = requireUser(req);
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    if (!ds.storageKey || !ds.filename) throw new HttpError(409, "Data source has no stored file");
+    if (ds.status !== "READY") throw new HttpError(409, "Data source must be profiled first");
+    const body = AutoFeaturesBody.parse(req.body ?? {});
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/features/propose`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storage_key: ds.storageKey,
+        filename: ds.filename,
+        sheet_name: ds.sheetName,
+        target_column: body.targetColumn,
+        problem_type: body.problemType ? body.problemType.toLowerCase() : null,
+        primary_metric: body.primaryMetric ?? null,
+        recipe: body.recipe ? { schema_version: 1, ...body.recipe } : null,
+        cv_folds: body.cvFolds,
+        max_features: body.maxFeatures,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = (await mlRes.json().catch(() => null)) as { detail?: string } | null;
+      throw new HttpError(
+        mlRes.status >= 400 && mlRes.status < 500 ? 400 : 502,
+        detail?.detail ?? `Auto-feature proposal failed (${mlRes.status})`,
+      );
     }
     res.json(await mlRes.json());
   });
@@ -231,6 +319,38 @@ export function apiRouter(deps: RouteDeps): Router {
     res.json(await mlRes.json());
   });
 
+  r.post("/data-sources/:id/auto-features", async (req, res) => {
+    const user = requireUser(req);
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    if (!ds.storageKey || !ds.filename) throw new HttpError(409, "Data source has no stored file");
+    if (ds.status !== "READY") throw new HttpError(409, "Data source must be profiled first");
+    const body = AutoFeaturesBody.parse(req.body ?? {});
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/features/propose`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storage_key: ds.storageKey,
+        filename: ds.filename,
+        sheet_name: ds.sheetName,
+        target_column: body.targetColumn,
+        problem_type: body.problemType ? body.problemType.toLowerCase() : null,
+        primary_metric: body.primaryMetric ?? null,
+        recipe: body.recipe ? { schema_version: 1, ...body.recipe } : null,
+        cv_folds: body.cvFolds,
+        max_features: body.maxFeatures,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = (await mlRes.json().catch(() => null)) as { detail?: string } | null;
+      throw new HttpError(
+        mlRes.status >= 400 && mlRes.status < 500 ? 400 : 502,
+        detail?.detail ?? `Auto-feature proposal failed (${mlRes.status})`,
+      );
+    }
+    res.json(await mlRes.json());
+  });
+
   r.post("/data-sources/:id/explore", async (req, res) => {
     const user = requireUser(req);
     const ds = await ownedDataSource(db, user.id, req.params.id);
@@ -251,6 +371,38 @@ export function apiRouter(deps: RouteDeps): Router {
     if (!mlRes.ok) {
       const detail = await mlRes.text().catch(() => "");
       throw new HttpError(502, `Explore failed (${mlRes.status}): ${detail}`);
+    }
+    res.json(await mlRes.json());
+  });
+
+  r.post("/data-sources/:id/auto-features", async (req, res) => {
+    const user = requireUser(req);
+    const ds = await ownedDataSource(db, user.id, req.params.id);
+    if (!ds.storageKey || !ds.filename) throw new HttpError(409, "Data source has no stored file");
+    if (ds.status !== "READY") throw new HttpError(409, "Data source must be profiled first");
+    const body = AutoFeaturesBody.parse(req.body ?? {});
+    const mlUrl = process.env.ML_SERVICE_URL ?? "http://localhost:8000";
+    const mlRes = await fetch(`${mlUrl}/features/propose`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        storage_key: ds.storageKey,
+        filename: ds.filename,
+        sheet_name: ds.sheetName,
+        target_column: body.targetColumn,
+        problem_type: body.problemType ? body.problemType.toLowerCase() : null,
+        primary_metric: body.primaryMetric ?? null,
+        recipe: body.recipe ? { schema_version: 1, ...body.recipe } : null,
+        cv_folds: body.cvFolds,
+        max_features: body.maxFeatures,
+      }),
+    });
+    if (!mlRes.ok) {
+      const detail = (await mlRes.json().catch(() => null)) as { detail?: string } | null;
+      throw new HttpError(
+        mlRes.status >= 400 && mlRes.status < 500 ? 400 : 502,
+        detail?.detail ?? `Auto-feature proposal failed (${mlRes.status})`,
+      );
     }
     res.json(await mlRes.json());
   });
@@ -300,7 +452,88 @@ export function apiRouter(deps: RouteDeps): Router {
       where: { id: owned.id },
       include: { candidates: { orderBy: { rank: "asc" } } },
     });
+    if (run.status === "QUEUED") wakeMlService();
     res.json(runDto(run));
+  });
+
+  // ── Shareable read-only run links ─────────────────────────────────────────
+  r.post("/runs/:id/share", async (req, res) => {
+    const user = requireUser(req);
+    const owned = await ownedRun(db, user.id, req.params.id);
+    if (owned.status !== "DONE" && owned.status !== "CANCELLED") {
+      throw new HttpError(409, "Finish training before sharing this run");
+    }
+    if (owned.shareToken) {
+      res.json({ shareToken: owned.shareToken, path: `/s/${owned.shareToken}` });
+      return;
+    }
+    const shareToken = randomBytes(9).toString("base64url");
+    const updated = await db.trainingRun.update({
+      where: { id: owned.id },
+      data: { shareToken },
+    });
+    res.json({ shareToken: updated.shareToken, path: `/s/${updated.shareToken}` });
+  });
+
+  r.delete("/runs/:id/share", async (req, res) => {
+    const user = requireUser(req);
+    const owned = await ownedRun(db, user.id, req.params.id);
+    await db.trainingRun.update({
+      where: { id: owned.id },
+      data: { shareToken: null },
+    });
+    res.json({ ok: true });
+  });
+
+  // Public: read-only snapshot for /s/:token (no authentication required).
+  r.get("/shared/:token", async (req, res) => {
+    const token = String(req.params.token ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{3,32}$/.test(token)) throw notFound("Shared run");
+
+    const run = await db.trainingRun.findUnique({
+      where: { shareToken: token },
+      include: {
+        candidates: { orderBy: { rank: "asc" } },
+        dataset: { include: { dataSource: true } },
+      },
+    });
+    if (!run) {
+      if (token === "demo") {
+        res.json(DEMO_SHARED_RUN);
+        return;
+      }
+      throw notFound("Shared run");
+    }
+
+    res.json({
+      id: run.id,
+      shareToken: run.shareToken,
+      status: run.status,
+      targetColumn: run.targetColumn,
+      problemType: run.problemType,
+      primaryMetric: run.primaryMetric,
+      cvFolds: run.cvFolds,
+      timeBudgetSec: run.timeBudgetSec,
+      recommendedModel: run.recommendedModel,
+      featureNames: run.featureNames ?? [],
+      classLabels: run.classLabels ?? null,
+      featureImportance: run.featureImportance ?? null,
+      createdAt: run.createdAt,
+      finishedAt: run.finishedAt,
+      dataset: {
+        version: run.dataset.version,
+        recipe: run.dataset.recipe,
+      },
+      dataSource: {
+        filename: run.dataset.dataSource.filename,
+        kind: run.dataset.dataSource.kind,
+        rowCount: run.dataset.dataSource.rowCount,
+        columnCount: run.dataset.dataSource.columnCount,
+        leakageWarnings: run.dataset.dataSource.leakageWarnings ?? [],
+      },
+      candidates: run.candidates.map(candidateDto),
+      aiSummary: null,
+    });
   });
 
   r.get("/runs/:id/events", runEventsHandler(deps));

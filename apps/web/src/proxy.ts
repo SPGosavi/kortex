@@ -36,13 +36,12 @@ export function proxy(request: NextRequest) {
     return res;
   }
 
-  if (!hasSession && pathname !== "/sign-in") {
+  const isPublicRoute = pathname === "/" || pathname === "/sign-in" || pathname === "/s" || pathname.startsWith("/s/");
+
+  if (!hasSession && !isPublicRoute) {
     const url = new URL("/sign-in", request.url);
-    if (pathname !== "/") url.searchParams.set("next", pathname);
+    url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
-  }
-  if (hasSession && pathname === "/") {
-    return NextResponse.redirect(new URL("/projects", request.url));
   }
   // A signed-in guest may open sign-in to upgrade (their session links the accounts).
   if (hasSession && pathname === "/sign-in" && !searchParams.has("upgrade")) {
